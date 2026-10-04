@@ -1,0 +1,26 @@
+{
+  "model_name": "TitanShield-GBM-30",
+  "version": "1.0.0",
+  "algorithm": "Gradient Boosting Classifier",
+  "feature_count": 30,
+  "features": [
+    "UsingIP", "LongURL", "ShortURL", "Symbol@", "Redirecting//", "PrefixSuffix-",
+    "SubDomains", "HTTPS", "DomainRegLen", "Favicon", "NonStdPort",
+    "HTTPSDomainURL", "RequestURL", "AnchorURL", "LinksInScriptTags",
+    "ServerFormHandler", "InfoEmail", "AbnormalURL", "WebsiteForwarding",
+    "StatusBarCust", "DisableRightClick", "UsingPopupWindow",
+    "IframeRedirection", "AgeofDomain", "DNSRecording", "WebsiteTraffic",
+    "PageRank", "GoogleIndex", "LinksPointingToPage", "StatsReport"
+  ],
+  "dataset": "UCI Phishing Websites Benchmark Dataset (11,054 samples)",
+  "metrics": {
+    "accuracy": 0.974,
+    "f1_score": 0.977,
+    "recall": 0.994,
+    "precision": 0.986
+  },
+  "labels": {
+    "1": "Safe / Legitimate",
+    "-1": "Phishing / Malicious"
+  }
+}
