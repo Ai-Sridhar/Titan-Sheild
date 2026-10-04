@@ -243,12 +243,14 @@ class _ManualScanScreenState extends State<ManualScanScreen> {
                       children: const [
                         Icon(Icons.info_outline, color: AppColors.primary, size: 20),
                         SizedBox(width: 8),
-                        Text(
-                          "TitanShield Phishing Interceptor",
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Text(
+                            "TitanShield Phishing Interceptor",
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],

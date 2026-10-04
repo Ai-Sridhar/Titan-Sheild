@@ -99,9 +99,11 @@ class MainActivity : FlutterActivity() {
                 "simulateSms" -> {
                     val sender = call.argument<String>("sender") ?: "BANK"
                     val message = call.argument<String>("message") ?: ""
+                    val sourceType = call.argument<String>("sourceType") ?: "sms"
                     val eventData = hashMapOf<String, Any>(
                         "sender" to sender,
                         "message" to message,
+                        "sourceType" to sourceType,
                         "packageName" to (Telephony.Sms.getDefaultSmsPackage(context) ?: "com.google.android.apps.messaging"),
                         "timestamp" to System.currentTimeMillis()
                     )

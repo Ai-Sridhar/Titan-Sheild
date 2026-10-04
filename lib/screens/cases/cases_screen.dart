@@ -225,6 +225,8 @@ class _CasesScreenState extends State<CasesScreen> {
           const SizedBox(height: 2),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: AppColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ],

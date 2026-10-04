@@ -171,16 +171,18 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                                Row(
                                 children: const [
                                   Icon(Icons.gavel, color: AppColors.primary, size: 18),
                                   SizedBox(width: 8),
-                                  Text(
-                                    "Applicable Legal Provisions",
-                                    style: TextStyle(
-                                      color: AppColors.textPrimary,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
+                                  Expanded(
+                                    child: Text(
+                                      "Applicable Legal Provisions",
+                                      style: TextStyle(
+                                        color: AppColors.textPrimary,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ],

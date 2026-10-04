@@ -127,9 +127,10 @@ class _EvidenceCenterScreenState extends State<EvidenceCenterScreen> {
                   notes: notesController.text.trim(),
                   createdAt: DateTime.now().toIso8601String(),
                 );
+                final nav = Navigator.of(ctx);
                 await ApiService.saveEvidence(ev);
                 if (mounted) {
-                  Navigator.pop(ctx);
+                  nav.pop();
                   _loadEvidence();
                 }
               }
@@ -169,7 +170,7 @@ class _EvidenceCenterScreenState extends State<EvidenceCenterScreen> {
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: AppColors.primary.withOpacity(0.1),
+                              color: AppColors.primary.withValues(alpha: 0.1),
                             ),
                             child: const Icon(Icons.folder_special, size: 60, color: AppColors.primary),
                           ),
@@ -206,7 +207,7 @@ class _EvidenceCenterScreenState extends State<EvidenceCenterScreen> {
                       itemBuilder: (context, index) {
                         final ev = evidenceList[index];
                         return CyberCard(
-                          borderColor: AppColors.dangerRed.withOpacity(0.4),
+                          borderColor: AppColors.dangerRed.withValues(alpha: 0.4),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

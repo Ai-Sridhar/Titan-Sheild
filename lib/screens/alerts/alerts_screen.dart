@@ -128,7 +128,11 @@ class _AlertsScreenState extends State<AlertsScreen> {
                               final isThreat = scan.isPhishing || scan.riskScore >= 35;
                               final color = isThreat ? AppColors.dangerRed : AppColors.safeGreen;
 
-                              final isSms = scan.sourceType == 'sms' || scan.sender != null;
+                              final isMessaging = scan.isMessaging;
+                              final sourceLabel = scan.sourceDisplayLabel;
+                              final senderText = scan.sender != null && scan.sender!.isNotEmpty
+                                  ? "$sourceLabel • ${scan.sender}"
+                                  : sourceLabel;
 
                               return CyberCard(
                                 onTap: () {
@@ -177,54 +181,67 @@ class _AlertsScreenState extends State<AlertsScreen> {
                                     const SizedBox(height: 6),
                                     Row(
                                       children: [
-                                        if (isSms) ...[
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.primary.withValues(alpha: 0.15),
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const Icon(Icons.sms_outlined, size: 10, color: AppColors.primary),
-                                                const SizedBox(width: 3),
-                                                Text(
-                                                  scan.sender != null ? "SMS • ${scan.sender}" : "SMS",
-                                                  style: const TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold),
-                                                ),
-                                              ],
+                                        if (isMessaging) ...[
+                                          Flexible(
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.primary.withValues(alpha: 0.15),
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const Icon(Icons.chat_bubble_outline, size: 10, color: AppColors.primary),
+                                                  const SizedBox(width: 3),
+                                                  Flexible(
+                                                    child: Text(
+                                                      senderText,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        color: AppColors.primary,
+                                                        fontSize: 10,
+                                                        fontWeight: FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ),
-                                          const SizedBox(width: 6),
-                                          const Text("•", style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                                          const SizedBox(width: 6),
+                                          const SizedBox(width: 4),
+                                          const Text("•", style: TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                                          const SizedBox(width: 4),
                                         ] else ...[
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.surface,
-                                              borderRadius: BorderRadius.circular(4),
-                                              border: Border.all(color: AppColors.border),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: const [
-                                                Icon(Icons.search, size: 10, color: AppColors.textMuted),
-                                                SizedBox(width: 3),
-                                                Text(
-                                                  "Manual Scan",
-                                                  style: TextStyle(color: AppColors.textMuted, fontSize: 10),
-                                                ),
-                                              ],
+                                          Flexible(
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.surface,
+                                                borderRadius: BorderRadius.circular(4),
+                                                border: Border.all(color: AppColors.border),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: const [
+                                                  Icon(Icons.search, size: 10, color: AppColors.textMuted),
+                                                  SizedBox(width: 3),
+                                                  Text(
+                                                    "Manual Scan",
+                                                    style: TextStyle(color: AppColors.textMuted, fontSize: 10),
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ),
-                                          const SizedBox(width: 6),
-                                          const Text("•", style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                                          const SizedBox(width: 6),
+                                          const SizedBox(width: 4),
+                                          const Text("•", style: TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                                          const SizedBox(width: 4),
                                         ],
                                         Text(
                                           scan.timestamp.length >= 16 ? scan.timestamp.substring(0, 16).replaceAll('T', ' ') : '',
+                                          maxLines: 1,
                                           style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
                                         ),
                                       ],

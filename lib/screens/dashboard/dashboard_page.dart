@@ -409,25 +409,32 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             child: Icon(icon, color: color, size: 22),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -458,6 +465,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           Text(
             title,
             textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13,
@@ -472,11 +481,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   Widget _buildScanItem(ScanModel scan) {
     final isPhish = scan.isPhishing || scan.riskScore >= 70;
     final isSuspicious = !isPhish && scan.riskScore >= 35;
-    final isSms = scan.sourceType == 'sms' || scan.sender != null;
+    final isMessaging = scan.isMessaging;
 
     final statusColor = isPhish
         ? AppColors.dangerRed
         : (isSuspicious ? AppColors.warningAmber : AppColors.safeGreen);
+
+    final sourceLabel = scan.sourceDisplayLabel;
+    final senderText = scan.sender != null && scan.sender!.isNotEmpty
+        ? "$sourceLabel • ${scan.sender}"
+        : sourceLabel;
 
     return CyberCard(
       onTap: () {
@@ -508,6 +522,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   scan.url,
@@ -522,44 +537,55 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    if (isSms) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.sms_outlined, size: 10, color: AppColors.primary),
-                            const SizedBox(width: 3),
-                            Text(
-                              scan.sender != null ? "SMS • ${scan.sender}" : "SMS",
-                              style: const TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold),
-                            ),
-                          ],
+                    if (isMessaging) ...[
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.chat_bubble_outline, size: 10, color: AppColors.primary),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  senderText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.primary,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      const Text("•", style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
+                      const Text("•", style: TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                      const SizedBox(width: 4),
                     ] else ...[
                       Flexible(
                         child: Text(
                           scan.domain.isNotEmpty ? scan.domain : "Direct URL",
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                          style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      const Text("•", style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
+                      const Text("•", style: TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                      const SizedBox(width: 4),
                     ],
                     Text(
                       scan.timestamp.length >= 16 ? scan.timestamp.substring(11, 16) : "Just now",
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                      maxLines: 1,
+                      style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
                     ),
                   ],
                 ),

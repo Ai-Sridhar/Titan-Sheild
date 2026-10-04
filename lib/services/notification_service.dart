@@ -61,30 +61,59 @@ class NotificationService {
     required int riskScore,
     String? messageExcerpt,
     String? scanId,
+    String sourceType = 'messaging_unknown',
   }) async {
     final cleanSender = sender.isNotEmpty ? sender : 'Unknown Sender';
     final cleanUrl = url;
-    final truncatedExcerpt = (messageExcerpt != null && messageExcerpt.isNotEmpty)
+    final truncatedExcerpt = (messageExcerpt != null && messageExcerpt.trim().isNotEmpty)
         ? (messageExcerpt.length > 140 ? '${messageExcerpt.substring(0, 137)}...' : messageExcerpt)
         : null;
 
-    final title = '⚠️ TitanShield Threat Detected';
-    final body = 'Suspicious link detected in SMS from $cleanSender\nLink: $cleanUrl ($riskLevel Risk)';
+    final String sourceLabel;
+    switch (sourceType.toLowerCase()) {
+      case 'sms':
+        sourceLabel = 'SMS';
+        break;
+      case 'mms':
+        sourceLabel = 'MMS';
+        break;
+      case 'rcs':
+        sourceLabel = 'RCS';
+        break;
+      default:
+        sourceLabel = 'Messaging';
+    }
+
+    const title = '🛡️ TitanShield Threat Detected';
+    final body = 'Suspicious link detected in your messages\nFrom: $cleanSender\nLink: $cleanUrl\nRisk: ${riskLevel.toUpperCase()}';
 
     final bigText = StringBuffer();
-    bigText.writeln('⚠️ Suspicious link detected in SMS');
-    bigText.writeln('From: $cleanSender');
-    bigText.writeln('Link: $cleanUrl');
-    bigText.writeln('Risk: ${riskLevel.toUpperCase()} ($riskScore/100)');
+    bigText.writeln('Suspicious link detected in your messages');
+    bigText.writeln();
+    bigText.writeln('Source:');
+    bigText.writeln(sourceLabel);
+    bigText.writeln();
+    bigText.writeln('From:');
+    bigText.writeln(cleanSender);
+    bigText.writeln();
+    bigText.writeln('Link:');
+    bigText.writeln(cleanUrl);
+    bigText.writeln();
+    bigText.writeln('Risk:');
+    bigText.writeln('${riskLevel.toUpperCase()} ($riskScore/100)');
+    bigText.writeln();
     if (truncatedExcerpt != null) {
-      bigText.writeln('Message: "$truncatedExcerpt"');
+      bigText.writeln('Message:');
+      bigText.writeln('"$truncatedExcerpt"');
+    } else {
+      bigText.writeln('Message:');
+      bigText.writeln('Content unavailable');
     }
-    bigText.write('Tap to view complete threat forensics.');
 
     final bigTextStyle = BigTextStyleInformation(
       bigText.toString(),
       contentTitle: title,
-      summaryText: 'SMS Link Protection',
+      summaryText: 'Messaging Link Protection',
       htmlFormatBigText: false,
       htmlFormatContentTitle: false,
     );
@@ -110,6 +139,7 @@ class NotificationService {
       'sender': sender,
       'risk_level': riskLevel,
       'risk_score': riskScore,
+      'source_type': sourceType,
       'scan_id': scanId ?? '',
       'timestamp': DateTime.now().toIso8601String(),
     };

@@ -105,7 +105,9 @@ class _ReportComplaintScreenState extends State<ReportComplaintScreen> {
             children: const [
               Icon(Icons.check_circle, color: AppColors.safeGreen, size: 26),
               SizedBox(width: 10),
-              Text("Complaint Registered", style: TextStyle(color: Colors.white, fontSize: 18)),
+              Expanded(
+                child: Text("Complaint Registered", style: TextStyle(color: Colors.white, fontSize: 18)),
+              ),
             ],
           ),
           content: Column(

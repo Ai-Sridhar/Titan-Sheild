@@ -29,13 +29,15 @@ class SmsProtectionService {
         case 'onSmsReceived':
           final args = call.arguments;
           if (args is Map) {
-            final sender = args['sender']?.toString() ?? 'SMS';
+            final sender = args['sender']?.toString() ?? 'Messaging';
             final message = args['message']?.toString() ?? '';
             final packageName = args['packageName']?.toString();
+            final sourceType = args['sourceType']?.toString() ?? 'messaging_unknown';
             await processIncomingSms(
               sender: sender,
               message: message,
               packageName: packageName,
+              sourceType: sourceType,
             );
           }
           break;
@@ -116,16 +118,18 @@ class SmsProtectionService {
     try {
       final dynamic raw = await _channel.invokeMethod('drainPendingSms');
       if (raw is List && raw.isNotEmpty) {
-        debugPrint('[SmsProtectionService] Draining ${raw.length} pending native SMS items...');
+        debugPrint('[SmsProtectionService] Draining ${raw.length} pending native messaging items...');
         for (final item in raw) {
           if (item is Map) {
-            final sender = item['sender']?.toString() ?? 'SMS';
+            final sender = item['sender']?.toString() ?? 'Messaging';
             final message = item['message']?.toString() ?? '';
             final packageName = item['packageName']?.toString();
+            final sourceType = item['sourceType']?.toString() ?? 'messaging_unknown';
             await processIncomingSms(
               sender: sender,
               message: message,
               packageName: packageName,
+              sourceType: sourceType,
             );
           }
         }
@@ -135,30 +139,31 @@ class SmsProtectionService {
     }
   }
 
-  /// Process an incoming SMS notification content
+  /// Process an incoming messaging notification content
   static Future<void> processIncomingSms({
     required String sender,
     required String message,
     String? packageName,
+    String sourceType = 'messaging_unknown',
   }) async {
     final enabled = await isEnabled();
     if (!enabled) {
-      debugPrint('[SmsProtectionService] SMS Link Protection is disabled in settings. Skipping.');
+      debugPrint('[SmsProtectionService] Messaging Link Protection is disabled in settings. Skipping.');
       return;
     }
 
-    // 1. Extract URLs from SMS text (Parts 8 & 9)
+    // 1. Extract URLs from message text
     final extractedUrls = UrlExtractor.extractUrls(message);
     if (extractedUrls.isEmpty) {
       return;
     }
 
-    debugPrint('[SmsProtectionService] Extracted ${extractedUrls.length} URL(s) from SMS ($sender): $extractedUrls');
+    debugPrint('[SmsProtectionService] Extracted ${extractedUrls.length} URL(s) from message ($sender, $sourceType): $extractedUrls');
 
     for (final url in extractedUrls) {
       final normalized = UrlExtractor.normalizeUrl(url);
 
-      // 2. Deduplication check (30-minute window) (Part 10 & Part 34)
+      // 2. Deduplication check (30-minute window)
       if (UrlExtractor.isDuplicate(normalized, sender: sender)) {
         debugPrint('[SmsProtectionService] Skipping duplicate URL scan within 30-min window: $normalized');
         continue;
@@ -167,31 +172,31 @@ class SmsProtectionService {
       // Mark as scanned to prevent immediate loops
       UrlExtractor.markScanned(normalized, sender: sender);
 
-      // 3. Check Authentication & Connectivity (Part 11 & Part 27)
+      // 3. Check Authentication & Connectivity
       final user = AuthService.currentUser;
       if (user == null) {
         debugPrint('[SmsProtectionService] User unauthenticated. Enqueuing to offline buffer.');
-        await _enqueueOffline(normalized, sender, message);
+        await _enqueueOffline(normalized, sender, message, sourceType);
         continue;
       }
 
       try {
-        // 4. Call Real TitanShield Hugging Face Backend API (Part 12)
+        // 4. Call Real TitanShield Hugging Face Backend API
         final ScanModel scanResult = await ApiService.scanUrl(normalized, source: 'notification');
 
-        // Attach local SMS metadata (Part 13)
+        // Attach local messaging metadata
         final excerpt = message.length > 140 ? '${message.substring(0, 137)}...' : message;
         final ScanModel enrichedScan = scanResult.copyWith(
           scanSource: 'notification',
-          sourceType: 'sms',
+          sourceType: sourceType,
           sender: sender,
           messageExcerpt: excerpt,
         );
 
-        // 5. Store in Unified Scan History & Trigger Global UI Update (Part 3 & Part 13)
+        // 5. Store in Unified Scan History & Trigger Global UI Update
         await ScanRepository.instance.recordScan(enrichedScan);
 
-        // 6. Threat Classification & Notification (Parts 14, 15, 16, 17 & 18)
+        // 6. Threat Classification & Notification
         final isThreat = enrichedScan.isPhishing ||
             enrichedScan.riskScore >= 35 ||
             enrichedScan.riskLevel.toLowerCase() == 'medium' ||
@@ -199,7 +204,7 @@ class SmsProtectionService {
             enrichedScan.riskLevel.toLowerCase() == 'critical';
 
         if (isThreat) {
-          debugPrint('[SmsProtectionService] ⚠️ THREAT DETECTED: $normalized (Risk: ${enrichedScan.riskLevel})');
+          debugPrint('[SmsProtectionService] ⚠️ THREAT DETECTED: $normalized (Risk: ${enrichedScan.riskLevel}, Source: $sourceType)');
 
           // Auto-preserve evidence
           try {
@@ -209,8 +214,8 @@ class SmsProtectionService {
               url: enrichedScan.url,
               riskLevel: enrichedScan.riskLevel,
               riskScore: enrichedScan.riskScore,
-              source: 'SMS Link Protection ($sender)',
-              notes: 'Detected via SMS notification from $sender. Threat signals: ${enrichedScan.indicators.join(', ')}',
+              source: '${enrichedScan.sourceDisplayLabel} Link Protection ($sender)',
+              notes: 'Detected via ${enrichedScan.sourceDisplayLabel} notification from $sender. Threat signals: ${enrichedScan.indicators.join(', ')}',
               createdAt: enrichedScan.timestamp,
             ));
           } catch (_) {}
@@ -223,21 +228,22 @@ class SmsProtectionService {
             riskScore: enrichedScan.riskScore,
             messageExcerpt: excerpt,
             scanId: enrichedScan.id,
+            sourceType: sourceType,
           );
         } else {
-          // Safe URL: Store in history only; DO NOT alert or interrupt user (Part 14)
+          // Safe URL: Store in history only; DO NOT alert or interrupt user
           debugPrint('[SmsProtectionService] Verified SAFE: $normalized. Stored in history without alerting.');
         }
       } catch (e) {
-        debugPrint('[SmsProtectionService] Error scanning SMS URL ($normalized): $e. Buffering to offline queue.');
-        await _enqueueOffline(normalized, sender, message);
+        debugPrint('[SmsProtectionService] Error scanning messaging URL ($normalized): $e. Buffering to offline queue.');
+        await _enqueueOffline(normalized, sender, message, sourceType);
       }
     }
   }
 
-  // --- Offline Queue Management (Part 27) ---
+  // --- Offline Queue Management ---
 
-  static Future<void> _enqueueOffline(String url, String sender, String message) async {
+  static Future<void> _enqueueOffline(String url, String sender, String message, String sourceType) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       List<String> queue = prefs.getStringList(_prefOfflineQueueKey) ?? [];
@@ -246,6 +252,7 @@ class SmsProtectionService {
         'url': url,
         'sender': sender,
         'message': message,
+        'sourceType': sourceType,
         'timestamp': DateTime.now().toIso8601String(),
       });
 
@@ -275,16 +282,18 @@ class SmsProtectionService {
         try {
           final map = jsonDecode(raw) as Map<String, dynamic>;
           final url = map['url']?.toString() ?? '';
-          final sender = map['sender']?.toString() ?? 'SMS';
+          final sender = map['sender']?.toString() ?? 'Messaging';
           final message = map['message']?.toString() ?? '';
+          final sourceType = map['sourceType']?.toString() ?? 'messaging_unknown';
 
           if (url.isNotEmpty) {
             final scanResult = await ApiService.scanUrl(url, source: 'notification');
+            final excerpt = message.length > 140 ? '${message.substring(0, 137)}...' : message;
             final enriched = scanResult.copyWith(
               scanSource: 'notification',
-              sourceType: 'sms',
+              sourceType: sourceType,
               sender: sender,
-              messageExcerpt: message,
+              messageExcerpt: excerpt,
             );
             await ScanRepository.instance.recordScan(enriched);
 
@@ -294,8 +303,9 @@ class SmsProtectionService {
                 sender: sender,
                 riskLevel: enriched.riskLevel,
                 riskScore: enriched.riskScore,
-                messageExcerpt: message,
+                messageExcerpt: excerpt,
                 scanId: enriched.id,
+                sourceType: sourceType,
               );
             }
           }

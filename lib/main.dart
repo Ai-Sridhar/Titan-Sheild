@@ -77,6 +77,8 @@ void _navigateFromPayload(String payload) {
     }
     scan ??= ScanRepository.instance.getScan(url);
 
+    final sourceType = map['source_type']?.toString() ?? 'messaging_unknown';
+
     scan ??= ScanModel(
       id: scanId,
       url: url,
@@ -90,11 +92,11 @@ void _navigateFromPayload(String payload) {
       isPhishing: true,
       modelVersion: '1.0.0',
       featuresUsed: 30,
-      indicators: ['Detected in incoming SMS message'],
+      indicators: ['Detected in incoming message notification'],
       highlights: [],
       timestamp: map['timestamp']?.toString() ?? DateTime.now().toIso8601String(),
       scanSource: 'notification',
-      sourceType: 'sms',
+      sourceType: sourceType,
       sender: map['sender']?.toString(),
     );
 

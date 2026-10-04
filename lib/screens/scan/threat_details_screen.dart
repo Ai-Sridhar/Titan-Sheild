@@ -87,7 +87,7 @@ class _ThreatDetailsScreenState extends State<ThreatDetailsScreen> {
   Widget build(BuildContext context) {
     final scan = widget.scan;
     final isThreat = scan.isPhishing || scan.riskScore >= 35;
-    final isSms = scan.sourceType == 'sms';
+    final isMessaging = scan.isMessaging;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -193,20 +193,24 @@ class _ThreatDetailsScreenState extends State<ThreatDetailsScreen> {
                   children: [
                     const Text("Source & Interception", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
                     const Divider(color: AppColors.border, height: 16),
-                    _buildMetaRow("Source:", isSms ? "SMS Notification" : "Manual URL Scanner"),
-                    if (isSms && scan.sender != null) ...[
+                    _buildMetaRow("Source:", isMessaging ? scan.sourceDisplayLabel : "Manual URL Scanner"),
+                    if (isMessaging && scan.sender != null) ...[
                       const SizedBox(height: 8),
-                      _buildMetaRow("SMS Sender:", scan.sender!),
+                      _buildMetaRow("Sender:", scan.sender!),
                     ],
                     const SizedBox(height: 8),
                     _buildMetaRow("Detected At:", scan.timestamp.length >= 16 ? scan.timestamp.substring(0, 16).replaceAll('T', ' ') : "Just now"),
                     const SizedBox(height: 8),
                     _buildMetaRow("Prediction:", scan.prediction.toUpperCase()),
                     const SizedBox(height: 8),
+                    _buildMetaRow("Risk Level:", scan.riskLevel.toUpperCase()),
+                    const SizedBox(height: 8),
+                    _buildMetaRow("Risk Score:", "${scan.riskScore} / 100"),
+                    const SizedBox(height: 8),
                     _buildMetaRow("Confidence:", "${(scan.confidence * 100).toStringAsFixed(1)}%"),
                     if (scan.messageExcerpt != null && scan.messageExcerpt!.isNotEmpty) ...[
                       const Divider(color: AppColors.border, height: 18),
-                      const Text("SMS Message Snippet:", style: TextStyle(color: AppColors.textMuted, fontSize: 11, fontWeight: FontWeight.bold)),
+                      const Text("Message Snippet:", style: TextStyle(color: AppColors.textMuted, fontSize: 11, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 4),
                       Text(
                         "\"${scan.messageExcerpt}\"",

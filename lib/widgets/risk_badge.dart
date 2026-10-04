@@ -29,11 +29,11 @@ class RiskBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isCompact ? 10 : 14,
+        horizontal: isCompact ? 8 : 14,
         vertical: isCompact ? 4 : 6,
       ),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
+        color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color, width: 1.2),
       ),
@@ -48,14 +48,18 @@ class RiskBadge extends StatelessWidget {
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 6),
-          Text(
-            score != null ? "${level.toUpperCase()} ($score%)" : level.toUpperCase(),
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.bold,
-              fontSize: isCompact ? 11 : 13,
-              letterSpacing: 0.5,
+          SizedBox(width: isCompact ? 4 : 6),
+          Flexible(
+            child: Text(
+              score != null ? "${level.toUpperCase()} ($score%)" : level.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: isCompact ? 10 : 13,
+                letterSpacing: 0.5,
+              ),
             ),
           ),
         ],

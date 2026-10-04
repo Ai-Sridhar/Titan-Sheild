@@ -31,7 +31,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   bool _threatAlerts = true;
   bool _evidenceAutoSave = true;
   String _alertLevel = "all";
-  String _preferredLanguage = "English";
+  final String _preferredLanguage = "English";
 
   @override
   void initState() {

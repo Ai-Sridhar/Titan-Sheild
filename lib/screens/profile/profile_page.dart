@@ -103,84 +103,87 @@ class _ProfilePageState extends State<ProfilePage> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text("Cancel"),
           ),
-          ElevatedButton(
-            onPressed: () async {
-              final updated = _profile!.copyWith(
-                fullName: nameCtrl.text.trim(),
-                phone: phoneCtrl.text.trim(),
-                city: cityCtrl.text.trim(),
-                state: stateCtrl.text.trim(),
-              );
-              await UserService.saveProfile(updated);
-              if (mounted) {
-                Navigator.pop(ctx);
-                _loadProfile();
-              }
-            },
-            child: const Text("Save"),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showServerConfigDialog() {
-    final urlController = TextEditingController(text: currentServerUrl);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cardBgElevated,
-        title: const Text("Configure TitanShield Server", style: TextStyle(color: Colors.white, fontSize: 18)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              "Set the backend FastAPI server URL:",
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlController,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
-                labelText: "Base URL",
-                hintText: AppConstants.productionBaseUrl,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              children: [
-                ActionChip(
-                  label: const Text("Reset to Production HF Space", style: TextStyle(fontSize: 11)),
-                  onPressed: () => urlController.text = AppConstants.productionBaseUrl,
-                ),
-              ],
+            ElevatedButton(
+              onPressed: () async {
+                final nav = Navigator.of(ctx);
+                final updated = _profile!.copyWith(
+                  fullName: nameCtrl.text.trim(),
+                  phone: phoneCtrl.text.trim(),
+                  city: cityCtrl.text.trim(),
+                  state: stateCtrl.text.trim(),
+                );
+                await UserService.saveProfile(updated);
+                if (mounted) {
+                  nav.pop();
+                  _loadProfile();
+                }
+              },
+              child: const Text("Save"),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text("Cancel"),
+      );
+    }
+
+    void _showServerConfigDialog() {
+      final urlController = TextEditingController(text: currentServerUrl);
+
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.cardBgElevated,
+          title: const Text("Configure TitanShield Server", style: TextStyle(color: Colors.white, fontSize: 18)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Set the backend FastAPI server URL:",
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: urlController,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  labelText: "Base URL",
+                  hintText: AppConstants.productionBaseUrl,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ActionChip(
+                    label: const Text("Reset to Production HF Space", style: TextStyle(fontSize: 11)),
+                    onPressed: () => urlController.text = AppConstants.productionBaseUrl,
+                  ),
+                ],
+              ),
+            ],
           ),
-          ElevatedButton(
-            onPressed: () async {
-              if (urlController.text.trim().isNotEmpty) {
-                await ApiService.setBaseUrl(urlController.text.trim());
-                if (mounted) {
-                  Navigator.pop(ctx);
-                  _loadProfile();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("Server URL updated successfully.")),
-                  );
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text("Cancel"),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final nav = Navigator.of(ctx);
+                final scaffold = ScaffoldMessenger.of(context);
+                if (urlController.text.trim().isNotEmpty) {
+                  await ApiService.setBaseUrl(urlController.text.trim());
+                  if (mounted) {
+                    nav.pop();
+                    _loadProfile();
+                    scaffold.showSnackBar(
+                      const SnackBar(content: Text("Server URL updated successfully.")),
+                    );
+                  }
                 }
-              }
-            },
-            child: const Text("Save"),
-          ),
+              },
+              child: const Text("Save"),
+            ),
         ],
       ),
     );
@@ -376,19 +379,19 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // SMS Link Protection Switch
+                    // Messaging Link Protection Switch
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text(
-                        "SMS Link Protection",
+                        "Messaging Link Protection",
                         style: TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.bold),
                       ),
                       subtitle: const Text(
-                        "TitanShield checks incoming SMS notifications for links and analyzes detected links for phishing and other threats.",
+                        "Analyze links received through your default messaging app.",
                         style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
                       ),
                       value: isSmsProtectionEnabled,
-                      activeColor: AppColors.primary,
+                      activeTrackColor: AppColors.primary,
                       onChanged: (val) async {
                         await SmsProtectionService.setEnabled(val);
                         setState(() => isSmsProtectionEnabled = val);
@@ -396,6 +399,37 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
 
                     const Divider(color: AppColors.border, height: 20),
+
+                    // Protection Status Indicator
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          "Protection Status:",
+                          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: (isSmsProtectionEnabled ? AppColors.safeGreen : AppColors.warningAmber).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: isSmsProtectionEnabled ? AppColors.safeGreen : AppColors.warningAmber,
+                            ),
+                          ),
+                          child: Text(
+                            isSmsProtectionEnabled ? "Enabled" : "Disabled",
+                            style: TextStyle(
+                              color: isSmsProtectionEnabled ? AppColors.safeGreen : AppColors.warningAmber,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 12),
 
                     // Notification Access Status
                     Row(
@@ -437,59 +471,33 @@ class _ProfilePageState extends State<ProfilePage> {
                       ],
                     ),
 
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
 
-                    // Action Buttons: Open Notification Access & Test SMS
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: AppColors.primary),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            icon: const Icon(Icons.settings, size: 16, color: AppColors.primary),
-                            label: const Text("Access Settings", style: TextStyle(fontSize: 11, color: AppColors.primary)),
-                            onPressed: () async {
-                              await SmsProtectionService.openNotificationAccessSettings();
-                              // Refresh state when coming back
-                              Future.delayed(const Duration(seconds: 1), _loadProfile);
-                            },
-                          ),
+                    // Action Button: Open Notification Access
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary.withValues(alpha: 0.2),
-                              foregroundColor: AppColors.primary,
-                              elevation: 0,
-                              side: const BorderSide(color: AppColors.primary),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            icon: const Icon(Icons.science, size: 16, color: AppColors.primary),
-                            label: const Text("Test SMS", style: TextStyle(fontSize: 11, color: AppColors.primary)),
-                            onPressed: () async {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text("Simulating incoming SMS with suspicious test link..."),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                              await SmsProtectionService.simulateSmsNotification(
-                                sender: "HDFC-BANK",
-                                message: "URGENT: Your account is locked. Verify immediately at https://secure-bank-login.xyz/portal to avoid suspension.",
-                              );
-                            },
-                          ),
+                        icon: const Icon(Icons.settings, size: 16, color: AppColors.primary),
+                        label: const Text(
+                          "Open Notification Access Settings",
+                          style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600),
                         ),
-                      ],
+                        onPressed: () async {
+                          await SmsProtectionService.openNotificationAccessSettings();
+                          // Refresh state when coming back
+                          Future.delayed(const Duration(seconds: 1), _loadProfile);
+                        },
+                      ),
                     ),
 
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
 
                     const Text(
-                      "• SMS ONLY. WhatsApp, Telegram, and other messaging apps are strictly ignored.",
+                      "• Protection currently covers message notifications from your device's default messaging application. Other messaging/social apps are not monitored.",
                       style: TextStyle(color: AppColors.textMuted, fontSize: 11, fontStyle: FontStyle.italic),
                     ),
 
@@ -567,7 +575,15 @@ class _ProfilePageState extends State<ProfilePage> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
-        Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 13)),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 13),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ],
     );
   }

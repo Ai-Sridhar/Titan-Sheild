@@ -46,8 +46,40 @@ class ScanModel {
     this.messageExcerpt,
   })  : featuresExtracted = featuresExtracted ?? featuresUsed,
         featureDict = featureDict ?? const {},
-        scanSource = scanSource ?? (sourceType == 'sms' ? 'notification' : 'manual'),
+        scanSource = scanSource ??
+            ((sourceType == 'sms' ||
+                    sourceType == 'mms' ||
+                    sourceType == 'rcs' ||
+                    sourceType == 'messaging_unknown')
+                ? 'notification'
+                : 'manual'),
         sourceType = sourceType ?? 'manual';
+
+  /// Whether this scan originated from a messaging application notification (SMS, MMS, RCS, etc.)
+  bool get isMessaging =>
+      scanSource == 'notification' ||
+      sourceType == 'sms' ||
+      sourceType == 'mms' ||
+      sourceType == 'rcs' ||
+      sourceType == 'messaging_unknown';
+
+  /// Clean display label for the source (e.g. 'SMS', 'MMS', 'RCS', 'Messaging', 'Manual')
+  String get sourceDisplayLabel {
+    switch (sourceType.toLowerCase()) {
+      case 'sms':
+        return 'SMS';
+      case 'mms':
+        return 'MMS';
+      case 'rcs':
+        return 'RCS';
+      case 'messaging_unknown':
+        return 'Messaging';
+      default:
+        return scanSource == 'notification' ? 'Messaging' : 'Manual';
+    }
+  }
+
+  String get sourceTypeName => sourceDisplayLabel;
 
   ScanModel copyWith({
     String? id,
