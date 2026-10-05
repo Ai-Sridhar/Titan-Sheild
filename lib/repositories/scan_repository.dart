@@ -58,30 +58,24 @@ class ScanRepository extends ChangeNotifier {
         _activeCases = cases.length;
       } catch (_) {}
 
-      // 4. Merge uniquely preserving the newest version
+      // 4. Merge uniquely preserving the newest version and complete 30-feature dict
       final Map<String, ScanModel> mergedMap = {};
       // Add remote scans first
       for (final s in remoteScans) {
         if (s.url.isNotEmpty) {
-          mergedMap[s.url] = s;
+          final normUrl = IncidentService.normalizeUrl(s.url);
+          mergedMap[normUrl] = s;
         }
       }
-      // Add local scans (overlaying, keeping local metadata like sender/sourceType if available)
+      // Add local scans (overlaying, strictly keeping local metadata and 30-feature dict)
       for (final s in localScans) {
         if (s.url.isNotEmpty) {
-          final existing = mergedMap[s.url];
+          final normUrl = IncidentService.normalizeUrl(s.url);
+          final existing = mergedMap[normUrl];
           if (existing != null) {
-            // Preserve SMS metadata if present locally
-            if (s.sourceType == 'sms' && existing.sourceType != 'sms') {
-              mergedMap[s.url] = existing.copyWith(
-                scanSource: s.scanSource,
-                sourceType: s.sourceType,
-                sender: s.sender,
-                messageExcerpt: s.messageExcerpt,
-              );
-            }
+            mergedMap[normUrl] = IncidentService.mergeScans(existing, s);
           } else {
-            mergedMap[s.url] = s;
+            mergedMap[normUrl] = s;
           }
         }
       }
@@ -96,26 +90,44 @@ class ScanRepository extends ChangeNotifier {
 
   /// Instantly records a new scan (from manual scanner or automatic SMS link detection).
   /// Updates local storage, prepends to in-memory state, and immediately notifies all UI listeners.
+  /// Strictly preserves 30 features and richer metadata if already recorded.
   Future<void> recordScan(ScanModel scan) async {
+    final normIncoming = IncidentService.normalizeUrl(scan.url);
+    ScanModel scanToRecord = scan;
+
+    // Check if an existing in-memory scan matches to preserve features
+    final existingIndex = _scans.indexWhere((s) =>
+        (scan.id.isNotEmpty && s.id.isNotEmpty && s.id == scan.id) ||
+        (normIncoming.isNotEmpty && IncidentService.normalizeUrl(s.url) == normIncoming));
+
+    if (existingIndex >= 0) {
+      scanToRecord = IncidentService.mergeScans(_scans[existingIndex], scan);
+      _scans.removeAt(existingIndex);
+    }
+
     // 1. Save to local storage for instant offline access and persistence
     try {
-      await IncidentService.saveScan(scan);
+      await IncidentService.saveScan(scanToRecord);
     } catch (e) {
       debugPrint('[ScanRepository] Error persisting scan locally: $e');
     }
 
-    // 2. Insert at index 0, deduplicating URL in memory
-    _scans.removeWhere((s) => s.url == scan.url || (s.id.isNotEmpty && s.id == scan.id));
-    _scans.insert(0, scan);
+    // 2. Insert at index 0
+    _scans.insert(0, scanToRecord);
 
     // 3. Immediately notify all listening screens (Dashboard, Alerts, History)
     notifyListeners();
   }
 
-  /// Get scan by ID or URL
+  /// Get scan by ID or URL (with URL normalization fallback)
   ScanModel? getScan(String identifier) {
+    if (identifier.isEmpty) return null;
+    final norm = IncidentService.normalizeUrl(identifier);
     try {
-      return _scans.firstWhere((s) => s.id == identifier || s.url == identifier);
+      return _scans.firstWhere((s) =>
+          s.id == identifier ||
+          s.url == identifier ||
+          (norm.isNotEmpty && IncidentService.normalizeUrl(s.url) == norm));
     } catch (_) {
       return null;
     }

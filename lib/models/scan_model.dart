@@ -209,6 +209,7 @@ class ScanModel {
       'LongURL',
       'ShortURL',
       'Symbol@',
+      'Redirecting//',
       'PrefixSuffix-',
       'SubDomains',
     ],
@@ -248,10 +249,18 @@ class ScanModel {
   };
 
   /// Interpret the UCI benchmark feature value according to feature_schema.json
+  /// Returns actual backend value and canonical interpretation
   static String getFeatureMeaning(int? value) {
-    if (value == 1) return 'Legitimate / Safe';
-    if (value == 0) return 'Neutral / Suspicious';
-    if (value == -1) return 'Phishing / Malicious';
-    return value != null ? value.toString() : 'Unknown';
+    if (value == null) return 'Unknown';
+    if (value == 1) return '1 — Legitimate / Safe';
+    if (value == 0) return '0 — Neutral / Suspicious';
+    if (value == -1) return '-1 — Phishing / Malicious';
+    return '$value';
+  }
+
+  /// Concise display string for the raw feature value
+  static String getRawValueDisplay(int? value) {
+    if (value == null) return 'Unknown';
+    return '$value';
   }
 }

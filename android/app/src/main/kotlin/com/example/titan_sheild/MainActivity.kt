@@ -3,25 +3,24 @@ package com.example.titan_sheild
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import android.provider.Telephony
-import androidx.core.app.NotificationManagerCompat
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         const val CHANNEL_NAME = "com.titanshield.app/sms_protection"
         private const val PREFS_NAME = "titanshield_sms_prefs"
         private const val KEY_PENDING_QUEUE = "pending_sms_queue"
+        private const val KEY_DIAGNOSTICS = "diagnostic_data"
 
         private var methodChannel: MethodChannel? = null
 
         /**
-         * Dispatches an SMS notification event to the active Flutter engine.
+         * Dispatches an incoming messaging notification event to the active Flutter engine.
          * Returns true if successfully delivered, false if Flutter is not attached.
          */
         fun dispatchSmsEvent(data: Map<String, Any>): Boolean {
@@ -38,41 +37,48 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        val ctx: Context = this
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
         methodChannel = channel
 
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                // Reliable OS check for notification access permission
                 "isNotificationAccessGranted" -> {
-                    val packageName = context.packageName
-                    val enabledListeners = NotificationManagerCompat.getEnabledListenerPackages(context)
-                    val isGranted = enabledListeners.contains(packageName)
+                    val isGranted = TitanShieldNotificationListener.isNotificationAccessGranted(ctx)
                     result.success(isGranted)
                 }
 
+                // Check whether the NotificationListenerService lifecycle is CONNECTED
+                "isNotificationListenerConnected" -> {
+                    val isConnected = TitanShieldNotificationListener.connectionState ==
+                            TitanShieldNotificationListener.ListenerState.CONNECTED
+                    result.success(isConnected)
+                }
+
+                // Launch Android notification listener settings screen
                 "openNotificationAccessSettings" -> {
-                    try {
+                   try {
                         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(intent)
+                        ctx.startActivity(intent)
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("SETTINGS_ERROR", e.localizedMessage, null)
                     }
                 }
 
+                // Resolve device's default messaging application
                 "getDefaultSmsPackage" -> {
-                    val defaultSms = try {
-                        Telephony.Sms.getDefaultSmsPackage(context) ?: "Unknown"
-                    } catch (e: Exception) {
-                        "Unknown"
-                    }
+                    val defaultSms = TitanShieldNotificationListener.resolveDefaultMessagingPackage(ctx)
+                        ?: "Unknown"
                     result.success(defaultSms)
                 }
 
+                // Drain durable local pending queue captured while Flutter was closed/backgrounded
                 "drainPendingSms" -> {
                     try {
-                        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         val rawJson = prefs.getString(KEY_PENDING_QUEUE, "[]") ?: "[]"
                         val jsonArray = JSONArray(rawJson)
                         val list = mutableListOf<Map<String, Any>>()
@@ -89,26 +95,44 @@ class MainActivity : FlutterActivity() {
                         }
 
                         // Clear drained items
-                        prefs.edit().remove(KEY_PENDING_QUEUE).apply()
+                        val editor = prefs.edit()
+                        editor.remove(KEY_PENDING_QUEUE)
+                        editor.apply()
                         result.success(list)
                     } catch (e: Exception) {
                         result.success(emptyList<Map<String, Any>>())
                     }
                 }
 
-                "simulateSms" -> {
-                    val sender = call.argument<String>("sender") ?: "BANK"
-                    val message = call.argument<String>("message") ?: ""
-                    val sourceType = call.argument<String>("sourceType") ?: "sms"
-                    val eventData = hashMapOf<String, Any>(
-                        "sender" to sender,
-                        "message" to message,
-                        "sourceType" to sourceType,
-                        "packageName" to (Telephony.Sms.getDefaultSmsPackage(context) ?: "com.google.android.apps.messaging"),
-                        "timestamp" to System.currentTimeMillis()
-                    )
-                    dispatchSmsEvent(eventData)
-                    result.success(true)
+                // Retrieve privacy-safe developer diagnostics
+                "getDiagnostics" -> {
+                    try {
+                        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        val rawJson = prefs.getString(KEY_DIAGNOSTICS, "{}") ?: "{}"
+                        val obj = JSONObject(rawJson)
+                        val map = mutableMapOf<String, Any>()
+                        val keys = obj.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            map[key] = obj.get(key)
+                        }
+                        result.success(map)
+                    } catch (e: Exception) {
+                        result.success(emptyMap<String, Any>())
+                    }
+                }
+
+                // Clear diagnostics
+                "clearDiagnostics" -> {
+                    try {
+                        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        val editor = prefs.edit()
+                        editor.remove(KEY_DIAGNOSTICS)
+                        editor.apply()
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
                 }
 
                 else -> result.notImplemented()

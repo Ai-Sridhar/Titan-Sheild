@@ -7,22 +7,121 @@ class IncidentService {
   static const String scanKey = "titanshield_recent_scans";
   static const String legacyKey = "phishing_incidents";
 
-  /// Save Scan
+  /// Normalize URL for reliable matching and deduplication across sources
+  static String normalizeUrl(String url) {
+    var u = url.trim().toLowerCase();
+    while (u.endsWith('/')) {
+      u = u.substring(0, u.length - 1);
+    }
+    return u;
+  }
+
+  /// Strictly merges existing and incoming scans, ensuring 30-feature data and richer metadata are never lost.
+  /// Strictly fulfills Part 5:
+  /// - existing (30) + incoming (0) => 30 features
+  /// - existing (0) + incoming (30) => 30 features
+  /// - richer metadata (sourceType, sender, messageExcerpt, indicators) always preserved.
+  static ScanModel mergeScans(ScanModel existing, ScanModel incoming) {
+    // 1. Preserve 30 features
+    final Map<String, int> preservedFeatures =
+        (incoming.featureDict.length >= existing.featureDict.length && incoming.featureDict.isNotEmpty)
+            ? incoming.featureDict
+            : (existing.featureDict.isNotEmpty ? existing.featureDict : incoming.featureDict);
+
+    final int preservedFeaturesUsed = preservedFeatures.isNotEmpty
+        ? preservedFeatures.length
+        : (incoming.featuresUsed >= existing.featuresUsed ? incoming.featuresUsed : existing.featuresUsed);
+
+    // 2. Preserve messaging/source metadata
+    final isIncomingMsg = incoming.isMessaging;
+    final isExistingMsg = existing.isMessaging;
+
+    final String finalScanSource = isIncomingMsg
+        ? incoming.scanSource
+        : (isExistingMsg ? existing.scanSource : incoming.scanSource);
+
+    final String finalSourceType = isIncomingMsg
+        ? incoming.sourceType
+        : (isExistingMsg ? existing.sourceType : incoming.sourceType);
+
+    final String? finalSender = (incoming.sender != null && incoming.sender!.isNotEmpty)
+        ? incoming.sender
+        : existing.sender;
+
+    final String? finalExcerpt = (incoming.messageExcerpt != null && incoming.messageExcerpt!.isNotEmpty)
+        ? incoming.messageExcerpt
+        : existing.messageExcerpt;
+
+    final List<String> finalIndicators = incoming.indicators.isNotEmpty
+        ? incoming.indicators
+        : existing.indicators;
+
+    final List<String> finalHighlights = incoming.highlights.isNotEmpty
+        ? incoming.highlights
+        : existing.highlights;
+
+    return incoming.copyWith(
+      id: incoming.id.isNotEmpty ? incoming.id : existing.id,
+      url: incoming.url.isNotEmpty ? incoming.url : existing.url,
+      normalizedUrl: incoming.normalizedUrl.isNotEmpty ? incoming.normalizedUrl : existing.normalizedUrl,
+      domain: incoming.domain.isNotEmpty ? incoming.domain : existing.domain,
+      prediction: (incoming.prediction != 'unknown' && incoming.prediction.isNotEmpty)
+          ? incoming.prediction
+          : existing.prediction,
+      label: (incoming.label != 'Unknown' && incoming.label.isNotEmpty)
+          ? incoming.label
+          : existing.label,
+      confidence: incoming.confidence > 0 ? incoming.confidence : existing.confidence,
+      riskScore: incoming.riskScore > 0 ? incoming.riskScore : existing.riskScore,
+      riskLevel: (incoming.riskLevel != 'Low' || existing.riskLevel == 'Low')
+          ? incoming.riskLevel
+          : existing.riskLevel,
+      isPhishing: incoming.isPhishing || existing.isPhishing,
+      modelVersion: incoming.modelVersion.isNotEmpty ? incoming.modelVersion : existing.modelVersion,
+      featuresUsed: preservedFeaturesUsed,
+      featuresExtracted: preservedFeaturesUsed,
+      featureDict: preservedFeatures,
+      indicators: finalIndicators,
+      highlights: finalHighlights,
+      scanSource: finalScanSource,
+      sourceType: finalSourceType,
+      sender: finalSender,
+      messageExcerpt: finalExcerpt,
+      timestamp: incoming.timestamp.isNotEmpty ? incoming.timestamp : existing.timestamp,
+    );
+  }
+
+  /// Save Scan with strict feature preservation
   static Future<void> saveScan(ScanModel scan) async {
     final prefs = await SharedPreferences.getInstance();
     List<String> rawList = prefs.getStringList(scanKey) ?? [];
 
-    // Avoid duplicates at top
-    rawList.removeWhere((item) {
-      try {
-        final decoded = jsonDecode(item);
-        return decoded['url'] == scan.url;
-      } catch (_) {
-        return false;
-      }
-    });
+    ScanModel scanToSave = scan;
+    final normIncoming = normalizeUrl(scan.url);
 
-    rawList.insert(0, jsonEncode(scan.toJson()));
+    // Look for existing scan to merge without losing 30-feature data
+    int existingIndex = -1;
+    for (int i = 0; i < rawList.length; i++) {
+      try {
+        final decoded = jsonDecode(rawList[i]);
+        final existingScan = ScanModel.fromJson(decoded);
+        final normExisting = normalizeUrl(existingScan.url);
+        final idMatch = scan.id.isNotEmpty && existingScan.id.isNotEmpty && scan.id == existingScan.id;
+        final urlMatch = normIncoming.isNotEmpty && normIncoming == normExisting;
+
+        if (idMatch || urlMatch) {
+          existingIndex = i;
+          scanToSave = mergeScans(existingScan, scan);
+          break;
+        }
+      } catch (_) {}
+    }
+
+    if (existingIndex >= 0) {
+      rawList.removeAt(existingIndex);
+    }
+
+    rawList.insert(0, jsonEncode(scanToSave.toJson()));
 
     // Keep latest 50
     if (rawList.length > 50) {

@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../widgets/cyber_card.dart';
 import '../../widgets/neon_button.dart';
 import '../../widgets/risk_badge.dart';
+import '../../widgets/secure_document_exporter.dart';
 import '../complaint/report_complaint_screen.dart';
 
 /// Threat Details screen for deeply inspecting detected links
@@ -80,6 +81,45 @@ class _ThreatDetailsScreenState extends State<ThreatDetailsScreen> {
     Clipboard.setData(ClipboardData(text: widget.scan.url));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text("URL copied to clipboard")),
+    );
+  }
+
+  void _copyCompleteReport() {
+    final s = widget.scan;
+    final buffer = StringBuffer()
+      ..writeln("=== TITANSHIELD CYBERSECURITY INCIDENT REPORT ===")
+      ..writeln("Scan ID: ${s.id.isNotEmpty ? s.id : 'Auto-Interception'}")
+      ..writeln("Detected URL: ${s.url}")
+      ..writeln("Classification: ${s.prediction.toUpperCase()} (${s.riskLevel} Risk)")
+      ..writeln("Risk Score: ${s.riskScore}/100")
+      ..writeln("Confidence: ${(s.confidence * 100).toStringAsFixed(1)}%")
+      ..writeln("Source: ${s.sourceDisplayLabel}")
+      ..writeln("Sender: ${s.sender ?? 'N/A'}")
+      ..writeln("Detected Time: ${s.timestamp}")
+      ..writeln("Indicators: ${s.indicators.isEmpty ? 'None' : s.indicators.join(', ')}")
+      ..writeln("\n--- 30 FORENSIC SECURITY SIGNALS ---");
+
+    if (s.featureDict.isEmpty) {
+      buffer.writeln("Forensic feature data unavailable for this record.");
+    } else {
+      for (final entry in s.featureDict.entries) {
+        buffer.writeln("${entry.key}: ${ScanModel.getFeatureMeaning(entry.value)}");
+      }
+    }
+
+    Clipboard.setData(ClipboardData(text: buffer.toString()));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("Complete Technical Forensic Report copied to clipboard."),
+        backgroundColor: AppColors.safeGreen,
+      ),
+    );
+  }
+
+  void _downloadDocuments() {
+    SecureDocumentExporter.exportReport(
+      context: context,
+      scan: widget.scan,
     );
   }
 
@@ -305,60 +345,118 @@ class _ThreatDetailsScreenState extends State<ThreatDetailsScreen> {
                     ),
                     if (isSignalsExpanded) ...[
                       const Divider(color: AppColors.border, height: 18),
-                      ...ScanModel.featureGroups.entries.map((entry) {
-                        final groupName = entry.key;
-                        final featureNames = entry.value;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Text(
-                                groupName,
-                                style: const TextStyle(
-                                  color: AppColors.primaryNeon,
-                                  fontSize: 12,
+                      if (scan.featureDict.isEmpty) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: const [
+                              Icon(Icons.info_outline, color: AppColors.textMuted, size: 28),
+                              SizedBox(height: 8),
+                              Text(
+                                "Feature data unavailable",
+                                style: TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5,
                                 ),
                               ),
-                            ),
-                            ...featureNames.map((feat) {
-                              final rawVal = scan.featureDict[feat];
-                              final meaning = ScanModel.getFeatureMeaning(rawVal);
-                              final isSafe = rawVal == 1;
-                              final isMalicious = rawVal == -1;
-                              final color = isSafe ? AppColors.safeGreen : (isMalicious ? AppColors.dangerRed : AppColors.warningAmber);
+                              SizedBox(height: 4),
+                              Text(
+                                "Forensic security signals were not returned for this record.",
+                                style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ] else ...[
+                        ...ScanModel.featureGroups.entries.map((entry) {
+                          final groupName = entry.key;
+                          final featureNames = entry.value;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: Text(
+                                  groupName,
+                                  style: const TextStyle(
+                                    color: AppColors.primaryNeon,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              ...featureNames.map((feat) {
+                                final hasKey = scan.featureDict.containsKey(feat);
+                                final rawVal = scan.featureDict[feat];
+                                final isSafe = rawVal == 1;
+                                final isMalicious = rawVal == -1;
+                                final color = !hasKey
+                                    ? AppColors.textMuted
+                                    : (isSafe
+                                        ? AppColors.safeGreen
+                                        : (isMalicious ? AppColors.dangerRed : AppColors.warningAmber));
 
-                              return Container(
-                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-                                margin: const EdgeInsets.only(bottom: 4),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surface,
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: color.withValues(alpha: 0.3)),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        feat,
-                                        style: const TextStyle(color: AppColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
+                                final valueDisplay = hasKey
+                                    ? ScanModel.getFeatureMeaning(rawVal)
+                                    : "Unknown";
+
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
+                                  margin: const EdgeInsets.only(bottom: 5),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surface,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: color.withValues(alpha: 0.35)),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          feat,
+                                          style: const TextStyle(
+                                            color: AppColors.textPrimary,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                    Text(
-                                      meaning,
-                                      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }),
-                            const SizedBox(height: 6),
-                          ],
-                        );
-                      }),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: color.withValues(alpha: 0.15),
+                                          borderRadius: BorderRadius.circular(4),
+                                          border: Border.all(color: color.withValues(alpha: 0.4)),
+                                        ),
+                                        child: Text(
+                                          valueDisplay,
+                                          style: TextStyle(
+                                            color: color,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                              const SizedBox(height: 6),
+                            ],
+                          );
+                        }),
+                      ],
                     ],
                   ],
                 ),
@@ -410,6 +508,22 @@ class _ThreatDetailsScreenState extends State<ThreatDetailsScreen> {
                 ),
                 const SizedBox(height: 12),
               ],
+
+              NeonButton(
+                text: "COPY COMPLETE REPORT",
+                icon: Icons.copy,
+                isOutlined: true,
+                onPressed: _copyCompleteReport,
+              ),
+              const SizedBox(height: 12),
+
+              NeonButton(
+                text: "🔒 DOWNLOAD DOCUMENTS",
+                icon: Icons.lock_outline,
+                color: AppColors.primaryNeon,
+                onPressed: _downloadDocuments,
+              ),
+              const SizedBox(height: 12),
 
               NeonButton(
                 text: "Back to Dashboard",

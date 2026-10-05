@@ -9,6 +9,7 @@ import '../../services/user_service.dart';
 import '../../widgets/cyber_card.dart';
 import '../../widgets/neon_button.dart';
 import '../auth/login_screen.dart';
+import 'security_diagnostics_screen.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -23,6 +24,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool isLoading = true;
   bool isSmsProtectionEnabled = true;
   bool isNotificationAccessGranted = false;
+  bool isListenerConnected = false;
 
   @override
   void initState() {
@@ -36,6 +38,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final url = await ApiService.getBaseUrl();
     final smsEnabled = await SmsProtectionService.isEnabled();
     final accessGranted = await SmsProtectionService.isNotificationAccessGranted();
+    final listenerConnected = await SmsProtectionService.isNotificationListenerConnected();
 
     if (mounted) {
       setState(() {
@@ -43,6 +46,7 @@ class _ProfilePageState extends State<ProfilePage> {
         currentServerUrl = url;
         isSmsProtectionEnabled = smsEnabled;
         isNotificationAccessGranted = accessGranted;
+        isListenerConnected = listenerConnected;
         isLoading = false;
       });
     }
@@ -431,7 +435,49 @@ class _ProfilePageState extends State<ProfilePage> {
 
                     const SizedBox(height: 12),
 
-                    // Notification Access Status
+                    // Notification Listener Lifecycle Status (Part 11)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          "Notification Listener:",
+                          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: (isListenerConnected ? AppColors.safeGreen : AppColors.dangerRed).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: isListenerConnected ? AppColors.safeGreen : AppColors.dangerRed,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isListenerConnected ? Icons.check_circle : Icons.error_outline,
+                                size: 12,
+                                color: isListenerConnected ? AppColors.safeGreen : AppColors.dangerRed,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                isListenerConnected ? "Connected" : "Disconnected",
+                                style: TextStyle(
+                                  color: isListenerConnected ? AppColors.safeGreen : AppColors.dangerRed,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Notification Access Status (Part 12)
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -458,7 +504,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                isNotificationAccessGranted ? "Granted" : "Not Granted",
+                                isNotificationAccessGranted ? "Connected" : "Not Connected",
                                 style: TextStyle(
                                   color: isNotificationAccessGranted ? AppColors.safeGreen : AppColors.warningAmber,
                                   fontSize: 11,
@@ -473,18 +519,30 @@ class _ProfilePageState extends State<ProfilePage> {
 
                     const SizedBox(height: 14),
 
-                    // Action Button: Open Notification Access
+                    // Action Button: Open Notification Access (Part 13)
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.primary),
+                          side: BorderSide(
+                            color: isNotificationAccessGranted ? AppColors.primary : AppColors.warningAmber,
+                          ),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
-                        icon: const Icon(Icons.settings, size: 16, color: AppColors.primary),
-                        label: const Text(
-                          "Open Notification Access Settings",
-                          style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600),
+                        icon: Icon(
+                          Icons.settings,
+                          size: 16,
+                          color: isNotificationAccessGranted ? AppColors.primary : AppColors.warningAmber,
+                        ),
+                        label: Text(
+                          isNotificationAccessGranted
+                              ? "Open Notification Access Settings"
+                              : "Enable Notification Access",
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isNotificationAccessGranted ? AppColors.primary : AppColors.warningAmber,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         onPressed: () async {
                           await SmsProtectionService.openNotificationAccessSettings();
@@ -499,6 +557,29 @@ class _ProfilePageState extends State<ProfilePage> {
                     const Text(
                       "• Protection currently covers message notifications from your device's default messaging application. Other messaging/social apps are not monitored.",
                       style: TextStyle(color: AppColors.textMuted, fontSize: 11, fontStyle: FontStyle.italic),
+                    ),
+
+                    const Divider(color: AppColors.border, height: 24),
+
+                    // Security Diagnostics Navigation Tile (Part 28)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.developer_mode, color: AppColors.primary),
+                      title: const Text(
+                        "Security Diagnostics",
+                        style: TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: const Text(
+                        "Real physical-device telemetry & 6-point verification",
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                      ),
+                      trailing: const Icon(Icons.arrow_forward_ios, color: AppColors.textMuted, size: 14),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const SecurityDiagnosticsScreen()),
+                        ).then((_) => _loadProfile());
+                      },
                     ),
 
                     const Divider(color: AppColors.border, height: 24),

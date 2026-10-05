@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../models/scan_model.dart';
 import '../models/evidence_model.dart';
 import '../repositories/scan_repository.dart';
@@ -10,15 +11,33 @@ import 'auth_service.dart';
 import 'notification_service.dart';
 import 'url_extractor.dart';
 
+/// Notification Listener Connection States (Part 11)
+enum NotificationListenerState {
+  disconnected,
+  connecting,
+  connected,
+}
+
 /// Central SMS Link Protection Service for TitanShield
 /// Coordinates Android NotificationListener events, URL extraction, deduplication,
-/// real ML backend scanning, global state updates, and threat notifications.
+/// real ML backend scanning, global state updates, durable queue, and threat notifications.
 class SmsProtectionService {
   static const MethodChannel _channel = MethodChannel('com.titanshield.app/sms_protection');
   static const String _prefEnabledKey = 'titanshield_sms_protection_enabled';
   static const String _prefOfflineQueueKey = 'titanshield_offline_sms_queue';
 
   static bool _isListening = false;
+
+  // In-memory diagnostic tracker for developer UI (Part 28)
+  static Map<String, dynamic> lastDiagnostics = {
+    'lastNotificationReceived': null,
+    'lastNotificationPackage': null,
+    'lastNotificationContainsUrl': false,
+    'lastExtractedUrl': null,
+    'lastScanStatus': 'IDLE',
+    'lastBackendResult': null,
+    'lastError': null,
+  };
 
   /// Initialize listener and process any pending offline SMS records
   static Future<void> init() async {
@@ -33,11 +52,13 @@ class SmsProtectionService {
             final message = args['message']?.toString() ?? '';
             final packageName = args['packageName']?.toString();
             final sourceType = args['sourceType']?.toString() ?? 'messaging_unknown';
+            final directUrl = args['url']?.toString();
             await processIncomingSms(
               sender: sender,
               message: message,
               packageName: packageName,
               sourceType: sourceType,
+              directUrl: directUrl,
             );
           }
           break;
@@ -67,7 +88,7 @@ class SmsProtectionService {
     await prefs.setBool(_prefEnabledKey, enabled);
   }
 
-  /// Check whether Android Notification Access permission is granted
+  /// Check whether Android Notification Access permission is granted by OS (Part 12)
   static Future<bool> isNotificationAccessGranted() async {
     try {
       final bool? granted = await _channel.invokeMethod<bool>('isNotificationAccessGranted');
@@ -78,7 +99,18 @@ class SmsProtectionService {
     }
   }
 
-  /// Open Android Notification Access settings screen
+  /// Check whether NotificationListenerService lifecycle is connected (Part 11)
+  static Future<bool> isNotificationListenerConnected() async {
+    try {
+      final bool? connected = await _channel.invokeMethod<bool>('isNotificationListenerConnected');
+      return connected ?? false;
+    } catch (e) {
+      debugPrint('[SmsProtectionService] isNotificationListenerConnected error: $e');
+      return false;
+    }
+  }
+
+  /// Open Android Notification Access settings screen (Part 13)
   static Future<void> openNotificationAccessSettings() async {
     try {
       await _channel.invokeMethod('openNotificationAccessSettings');
@@ -87,33 +119,28 @@ class SmsProtectionService {
     }
   }
 
-  /// Retrieve the active/default SMS package name
+  /// Retrieve the active/default SMS package name (Part 15)
   static Future<String> getDefaultSmsPackage() async {
     try {
       final String? pkg = await _channel.invokeMethod<String>('getDefaultSmsPackage');
-      return pkg ?? 'Default SMS App';
+      return (pkg != null && pkg.isNotEmpty) ? pkg : 'Unknown';
     } catch (_) {
-      return 'Default SMS App';
+      return 'Unknown';
     }
   }
 
-  /// Simulate an incoming SMS notification (useful for testing and verification)
-  static Future<void> simulateSmsNotification({
-    required String sender,
-    required String message,
-  }) async {
+  /// Get native diagnostic information
+  static Future<Map<String, dynamic>> getNativeDiagnostics() async {
     try {
-      await _channel.invokeMethod('simulateSms', {
-        'sender': sender,
-        'message': message,
-      });
-    } catch (e) {
-      // Direct fallback processing in Dart
-      await processIncomingSms(sender: sender, message: message);
-    }
+      final res = await _channel.invokeMethod<Map>('getDiagnostics');
+      if (res != null) {
+        return Map<String, dynamic>.from(res);
+      }
+    } catch (_) {}
+    return {};
   }
 
-  /// Drain any pending notifications buffered by native TitanShieldNotificationListener
+  /// Drain any pending notifications buffered by native TitanShieldNotificationListener (Part 24 & 25)
   static Future<void> drainNativePendingQueue() async {
     try {
       final dynamic raw = await _channel.invokeMethod('drainPendingSms');
@@ -125,11 +152,13 @@ class SmsProtectionService {
             final message = item['message']?.toString() ?? '';
             final packageName = item['packageName']?.toString();
             final sourceType = item['sourceType']?.toString() ?? 'messaging_unknown';
+            final directUrl = item['url']?.toString();
             await processIncomingSms(
               sender: sender,
               message: message,
               packageName: packageName,
               sourceType: sourceType,
+              directUrl: directUrl,
             );
           }
         }
@@ -139,24 +168,44 @@ class SmsProtectionService {
     }
   }
 
-  /// Process an incoming messaging notification content
+  /// Process an incoming messaging notification content (Part 21)
   static Future<void> processIncomingSms({
     required String sender,
     required String message,
     String? packageName,
     String sourceType = 'messaging_unknown',
+    String? directUrl,
   }) async {
+    final nowIso = DateTime.now().toIso8601String();
+    lastDiagnostics['lastNotificationReceived'] = nowIso;
+    lastDiagnostics['lastNotificationPackage'] = packageName ?? 'default';
+
     final enabled = await isEnabled();
     if (!enabled) {
       debugPrint('[SmsProtectionService] Messaging Link Protection is disabled in settings. Skipping.');
+      lastDiagnostics['lastScanStatus'] = 'DISABLED';
       return;
     }
 
-    // 1. Extract URLs from message text
-    final extractedUrls = UrlExtractor.extractUrls(message);
+    // 1. Extract URLs from message text or direct URL
+    final List<String> extractedUrls = [];
+    if (directUrl != null && directUrl.trim().isNotEmpty) {
+      extractedUrls.add(directUrl.trim());
+    } else {
+      extractedUrls.addAll(UrlExtractor.extractUrls(message));
+    }
+
+    lastDiagnostics['lastNotificationContainsUrl'] = extractedUrls.isNotEmpty;
+
     if (extractedUrls.isEmpty) {
+      lastDiagnostics['lastScanStatus'] = 'NO_URL';
       return;
     }
+
+    // Privacy-safe truncated URL display for diagnostics
+    final firstUrl = extractedUrls.first;
+    final safeUrl = firstUrl.length > 40 ? '${firstUrl.substring(0, 37)}...' : firstUrl;
+    lastDiagnostics['lastExtractedUrl'] = safeUrl;
 
     debugPrint('[SmsProtectionService] Extracted ${extractedUrls.length} URL(s) from message ($sender, $sourceType): $extractedUrls');
 
@@ -172,10 +221,12 @@ class SmsProtectionService {
       // Mark as scanned to prevent immediate loops
       UrlExtractor.markScanned(normalized, sender: sender);
 
-      // 3. Check Authentication & Connectivity
+      // 3. Check Authentication & Connectivity (Part 22)
       final user = AuthService.currentUser;
       if (user == null) {
-        debugPrint('[SmsProtectionService] User unauthenticated. Enqueuing to offline buffer.');
+        debugPrint('[SmsProtectionService] User unauthenticated (AUTH_UNAVAILABLE). Enqueuing to durable local queue.');
+        lastDiagnostics['lastScanStatus'] = 'QUEUED';
+        lastDiagnostics['lastError'] = 'Authentication unavailable; buffered to pending queue.';
         await _enqueueOffline(normalized, sender, message, sourceType);
         continue;
       }
@@ -184,19 +235,24 @@ class SmsProtectionService {
         // 4. Call Real TitanShield Hugging Face Backend API
         final ScanModel scanResult = await ApiService.scanUrl(normalized, source: 'notification');
 
-        // Attach local messaging metadata
+        // Attach local messaging metadata while strictly preserving the 30-feature featureDict
         final excerpt = message.length > 140 ? '${message.substring(0, 137)}...' : message;
         final ScanModel enrichedScan = scanResult.copyWith(
           scanSource: 'notification',
           sourceType: sourceType,
           sender: sender,
           messageExcerpt: excerpt,
+          featureDict: scanResult.featureDict,
         );
 
-        // 5. Store in Unified Scan History & Trigger Global UI Update
+        // 5. Store in Unified Scan History & Trigger Global UI Update (Part 33)
         await ScanRepository.instance.recordScan(enrichedScan);
 
-        // 6. Threat Classification & Notification
+        lastDiagnostics['lastScanStatus'] = 'SUCCESS';
+        lastDiagnostics['lastBackendResult'] = enrichedScan.riskLevel.toUpperCase();
+        lastDiagnostics['lastError'] = null;
+
+        // 6. Threat Classification & High-Importance Notification (Part 30)
         final isThreat = enrichedScan.isPhishing ||
             enrichedScan.riskScore >= 35 ||
             enrichedScan.riskLevel.toLowerCase() == 'medium' ||
@@ -220,7 +276,7 @@ class SmsProtectionService {
             ));
           } catch (_) {}
 
-          // Display high-importance TitanShield Security Alert notification
+          // Display high-importance TitanShield Security Alert notification with ic_titanshield_notification
           await NotificationService.showThreatAlert(
             url: normalized,
             sender: sender,
@@ -236,12 +292,14 @@ class SmsProtectionService {
         }
       } catch (e) {
         debugPrint('[SmsProtectionService] Error scanning messaging URL ($normalized): $e. Buffering to offline queue.');
+        lastDiagnostics['lastScanStatus'] = 'QUEUED';
+        lastDiagnostics['lastError'] = e.toString().replaceAll('Exception: ', '');
         await _enqueueOffline(normalized, sender, message, sourceType);
       }
     }
   }
 
-  // --- Offline Queue Management ---
+  // --- Offline Queue Management (Part 25) ---
 
   static Future<void> _enqueueOffline(String url, String sender, String message, String sourceType) async {
     try {
@@ -252,8 +310,12 @@ class SmsProtectionService {
         'url': url,
         'sender': sender,
         'message': message,
+        'messageExcerpt': message.length > 140 ? '${message.substring(0, 137)}...' : message,
         'sourceType': sourceType,
         'timestamp': DateTime.now().toIso8601String(),
+        'notificationSource': 'NotificationListenerService',
+        'status': 'pending',
+        'retryCount': 0,
       });
 
       if (!queue.contains(item)) {
@@ -283,7 +345,7 @@ class SmsProtectionService {
           final map = jsonDecode(raw) as Map<String, dynamic>;
           final url = map['url']?.toString() ?? '';
           final sender = map['sender']?.toString() ?? 'Messaging';
-          final message = map['message']?.toString() ?? '';
+          final message = map['message']?.toString() ?? map['messageExcerpt']?.toString() ?? '';
           final sourceType = map['sourceType']?.toString() ?? 'messaging_unknown';
 
           if (url.isNotEmpty) {
@@ -294,6 +356,7 @@ class SmsProtectionService {
               sourceType: sourceType,
               sender: sender,
               messageExcerpt: excerpt,
+              featureDict: scanResult.featureDict,
             );
             await ScanRepository.instance.recordScan(enriched);
 
@@ -310,7 +373,7 @@ class SmsProtectionService {
             }
           }
         } catch (_) {
-          // If still failing, keep in remaining queue
+          // Keep item in queue on transient network errors
           remaining.add(raw);
         }
       }
@@ -319,5 +382,61 @@ class SmsProtectionService {
     } catch (e) {
       debugPrint('[SmsProtectionService] Error processing offline queue: $e');
     }
+  }
+
+  /// Run 6-point Protection Diagnostic (Part 29)
+  /// Checks listener permission, connection, default messaging pkg, auth, backend reachability, notification capability.
+  static Future<Map<String, dynamic>> runProtectionDiagnostic() async {
+    final Map<String, dynamic> results = {};
+
+    // 1. Notification Listener Permission
+    final isPermissionGranted = await isNotificationAccessGranted();
+    results['notificationAccessGranted'] = isPermissionGranted;
+
+    // 2. Listener Connection
+    final isConnected = await isNotificationListenerConnected();
+    results['notificationListenerConnected'] = isConnected;
+
+    // 3. Default Messaging Package
+    final defaultPkg = await getDefaultSmsPackage();
+    results['defaultMessagingPackage'] = defaultPkg;
+
+    // 4. Firebase Auth Availability
+    bool isAuthAvailable = false;
+    String? userEmail;
+    try {
+      final user = AuthService.currentUser;
+      isAuthAvailable = user != null;
+      userEmail = user?.email;
+    } catch (_) {
+      isAuthAvailable = false;
+    }
+    results['firebaseAuthAvailable'] = isAuthAvailable;
+    results['currentUserEmail'] = userEmail;
+
+    // 5. Backend Reachability
+    bool isBackendReachable = false;
+    String backendStatus = 'Unknown';
+    try {
+      final health = await ApiService.checkHealth();
+      backendStatus = health['status']?.toString() ?? 'disconnected';
+      isBackendReachable = (health['status'] == 'healthy' || health['status'] == 'ok' || health['model_loaded'] == true);
+    } catch (e) {
+      backendStatus = 'Error: $e';
+    }
+    results['backendStatus'] = backendStatus;
+    results['backendReachable'] = isBackendReachable;
+
+    // 6. Notification Posting Capability
+    bool notificationPostingAvailable = true;
+    try {
+      final granted = await NotificationService.notifications
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.areNotificationsEnabled();
+      notificationPostingAvailable = granted ?? true;
+    } catch (_) {}
+    results['notificationPostingAvailable'] = notificationPostingAvailable;
+
+    return results;
   }
 }

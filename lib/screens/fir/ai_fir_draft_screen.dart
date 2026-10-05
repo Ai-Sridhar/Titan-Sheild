@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/constants/colors.dart';
 import '../../models/fir_model.dart';
+import '../../models/scan_model.dart';
+import '../../repositories/scan_repository.dart';
 import '../../services/api_service.dart';
 import '../../widgets/cyber_card.dart';
 import '../../widgets/neon_button.dart';
+import '../../widgets/secure_document_exporter.dart';
 
 class AiFirDraftScreen extends StatefulWidget {
   final String complaintId;
@@ -65,6 +68,39 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
         content: Text("AI FIR Draft copied to clipboard! Ready for submission."),
         backgroundColor: AppColors.safeGreen,
       ),
+    );
+  }
+
+  void _downloadDocuments() {
+    if (firDraft == null) return;
+    ScanModel? scan;
+    if (ScanRepository.instance.scans.isNotEmpty) {
+      scan = ScanRepository.instance.scans.first;
+    }
+    scan ??= ScanModel(
+      id: firDraft!.id,
+      url: "https://titanshield.incident/case-${firDraft!.complaintId}",
+      normalizedUrl: "https://titanshield.incident/case-${firDraft!.complaintId}",
+      domain: "titanshield.incident",
+      prediction: 'phishing',
+      label: 'Phishing',
+      confidence: 0.95,
+      riskScore: 90,
+      riskLevel: 'High',
+      isPhishing: true,
+      modelVersion: '1.0.0',
+      featuresUsed: 30,
+      indicators: ['AI FIR Complaint Record'],
+      highlights: [],
+      timestamp: firDraft!.createdAt,
+      scanSource: 'complaint',
+      sourceType: 'manual',
+    );
+
+    SecureDocumentExporter.exportReport(
+      context: context,
+      scan: scan,
+      firDraft: firDraft,
     );
   }
 
@@ -275,6 +311,14 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
                           text: "COPY COMPLETE FIR DRAFT",
                           icon: Icons.copy,
                           onPressed: _copyDraft,
+                        ),
+                        const SizedBox(height: 12),
+
+                        NeonButton(
+                          text: "🔒 DOWNLOAD DOCUMENTS",
+                          icon: Icons.lock_outline,
+                          color: AppColors.primaryNeon,
+                          onPressed: _downloadDocuments,
                         ),
                         const SizedBox(height: 12),
 

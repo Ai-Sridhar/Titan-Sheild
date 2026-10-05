@@ -372,8 +372,8 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  "All 30 security features were computed on pure CPU by the TitanShield model.",
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  "Feature data unavailable",
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.bold),
                 ),
               )
             else

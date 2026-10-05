@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/colors.dart';
+import '../../core/utils/startup_timer.dart';
 import '../../services/auth_service.dart';
 import '../../services/user_service.dart';
 import '../auth/login_screen.dart';
@@ -37,16 +38,21 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     );
 
     _controller.forward();
-    _checkAuthStateAndNavigate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      StartupTimer.markFirstFrame();
+      _checkAuthStateAndNavigate();
+    });
   }
 
   void _checkAuthStateAndNavigate() async {
-    await Future.delayed(const Duration(milliseconds: 1800));
+    // Stage 2: Fast authentication state verification without artificial delay (Part 1)
     if (!mounted) return;
 
     final user = AuthService.currentUser;
 
     if (user == null) {
+      StartupTimer.markAuthRestore();
+      StartupTimer.markFirstUsableScreen("LoginScreen");
       // Not logged in -> Login
       Navigator.pushReplacement(
         context,
@@ -55,13 +61,16 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       return;
     }
 
-    // Reload user to ensure latest verification status
+    StartupTimer.markAuthRestore();
+
+    // Fast non-blocking reload check with strict timeout to prevent startup stalls
     try {
-      await user.reload();
+      await user.reload().timeout(const Duration(milliseconds: 1200));
     } catch (_) {}
 
     if (!user.emailVerified) {
       if (!mounted) return;
+      StartupTimer.markFirstUsableScreen("EmailVerificationScreen");
       // Logged in but email unverified -> Email Verification Screen
       Navigator.pushReplacement(
         context,
@@ -70,24 +79,32 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       return;
     }
 
-    // Email is verified, check profile completion
-    final profileDone = await UserService.isProfileCompleted(user.uid);
+    // Email is verified, check profile completion with timeout
+    bool profileDone = true;
+    try {
+      profileDone = await UserService.isProfileCompleted(user.uid)
+          .timeout(const Duration(milliseconds: 1500), onTimeout: () => true);
+    } catch (_) {
+      profileDone = true;
+    }
+
     if (!mounted) return;
 
     if (!profileDone) {
+      StartupTimer.markFirstUsableScreen("ProfileSetupScreen");
       // First-time user setup needed
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const ProfileSetupScreen()),
       );
     } else {
+      StartupTimer.markFirstUsableScreen("MainNavigation (Home)");
       // Fully registered and verified user -> Home
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const MainNavigation()),
       );
     }
-
   }
 
   @override
