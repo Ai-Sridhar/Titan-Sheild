@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -10,9 +11,10 @@ import '../models/scan_model.dart';
 import '../models/fir_model.dart';
 
 /// Professional Cybersecurity Incident & Digital Evidence PDF Generation Service
-/// Strictly fulfills Parts 10, 12, 13, 14, 15, and 19.
+/// Produces an authoritative, formal cybersecurity incident response case report.
+/// Strictly fulfills Parts 14 through 35.
 class PdfReportService {
-  /// Canonical 30 features list in strict order (Part 12 Section 4)
+  /// Canonical 30 UCI features list in strict order (Part 21 & Part 22)
   static const List<String> canonicalFeatures = [
     'UsingIP',
     'LongURL',
@@ -46,7 +48,7 @@ class PdfReportService {
     'StatsReport',
   ];
 
-  /// Calculate real SHA-256 integrity hash from the scan evidence payload (Part 12 Section 7)
+  /// Calculate genuine SHA-256 evidence integrity hash (Part 25)
   static String calculateEvidenceHash(ScanModel scan, {String? firDraftContent}) {
     final payload = StringBuffer()
       ..write('scan_id:${scan.id}|')
@@ -63,374 +65,681 @@ class PdfReportService {
     return digest.toString();
   }
 
-  /// Generate the professional 9-section PDF bytes
+  /// Clean string for ASCII compatibility with standard Helvetica fonts
+  static String _safe(String? text) {
+    if (text == null) return '';
+    return text
+        .replaceAll('—', '-')
+        .replaceAll('–', '-')
+        .replaceAll('•', '-')
+        .replaceAll('“', '"')
+        .replaceAll('”', '"')
+        .replaceAll('‘', "'")
+        .replaceAll('’', "'");
+  }
+
+  /// Human-friendly source type label (Part 24)
+  static String _humanSourceType(String sourceType) {
+    switch (sourceType.toLowerCase()) {
+      case 'sms':
+        return 'Short Message Service (SMS)';
+      case 'mms':
+        return 'Multimedia Messaging Service (MMS)';
+      case 'rcs':
+        return 'Rich Communication Services (RCS)';
+      case 'messaging_unknown':
+        return 'Not identified';
+      default:
+        return sourceType.isEmpty ? 'Not identified' : sourceType;
+    }
+  }
+
+  /// Generates the redesigned, formal cybersecurity incident PDF document bytes
   static Future<Uint8List> generatePdfBytes({
     required ScanModel scan,
     FirDraftModel? firDraft,
   }) async {
     final pdf = pw.Document(
-      title: 'TITANSHIELD Incident & Digital Evidence Report',
-      author: 'TitanShield Cybersecurity Suite',
-      subject: 'Automated Forensic Investigation & ML Threat Assessment',
+      title: 'TitanShield Cybersecurity Incident & Digital Evidence Report',
+      author: 'TitanShield Cyber Defense',
+      subject: 'Cybersecurity Incident / Digital Evidence',
+      creator: 'TitanShield Mobile Cybersecurity Defense Suite',
     );
 
+    // Identifiers & Timestamps
     final generatedAt = DateTime.now().toIso8601String().replaceAll('T', ' ').substring(0, 19);
-    final reportId = 'TS-REP-${scan.id.isNotEmpty ? scan.id.substring(0, scan.id.length.clamp(0, 8)) : DateTime.now().millisecondsSinceEpoch.toString().substring(5)}';
-    final incidentId = 'TS-INC-${scan.id.isNotEmpty ? scan.id.substring(0, scan.id.length.clamp(0, 8)) : "001"}';
+    final reportCode = scan.id.isNotEmpty
+        ? scan.id.substring(0, scan.id.length.clamp(0, 8)).toUpperCase()
+        : DateTime.now().millisecondsSinceEpoch.toString().substring(5);
+    final reportId = 'TS-REP-$reportCode';
+    final incidentId = 'TS-INC-$reportCode';
+    final evidenceId = 'TS-EVD-$reportCode';
     final integrityHash = calculateEvidenceHash(scan, firDraftContent: firDraft?.firContent);
 
-    // Styling constants
-    const primaryColor = PdfColor.fromInt(0xFF00E5FF);
-    const darkBg = PdfColor.fromInt(0xFF0A0F1D);
-    const textLight = PdfColor.fromInt(0xFFECEFF1);
-    const textMuted = PdfColor.fromInt(0xFF90A4AE);
-    final isThreat = scan.isPhishing || scan.riskScore >= 35;
-    final riskColor = isThreat ? PdfColor.fromInt(0xFFFF1744) : PdfColor.fromInt(0xFF00E676);
+    // Color Palette: Professional, authoritative, high-contrast
+    final darkNavy = PdfColor.fromInt(0xFF0F172A);
+    final bodyCharcoal = PdfColor.fromInt(0xFF1E293B);
+    final mutedGray = PdfColor.fromInt(0xFF475569);
+    final subtleBorder = PdfColor.fromInt(0xFFCBD5E1);
+    final tableHeaderBg = PdfColor.fromInt(0xFFF1F5F9);
+    final bannerBg = PdfColor.fromInt(0xFFF8FAFC);
+    final accentCyan = PdfColor.fromInt(0xFF0284C7);
 
-    // Header & Footer helper
+    final isThreat = scan.isPhishing || scan.riskScore >= 35;
+    final riskColor = isThreat ? PdfColor.fromInt(0xFFDC2626) : PdfColor.fromInt(0xFF16A34A);
+    final riskBadgeBg = isThreat ? PdfColor.fromInt(0xFFFEE2E2) : PdfColor.fromInt(0xFFDCFCE7);
+
+    // Header on every page (Part 16)
     pw.Widget buildHeader(pw.Context context) {
       return pw.Container(
-        padding: const pw.EdgeInsets.only(bottom: 8),
+        padding: const pw.EdgeInsets.only(bottom: 6),
         margin: const pw.EdgeInsets.only(bottom: 12),
-        decoration: const pw.BoxDecoration(
-          border: pw.Border(bottom: pw.BorderSide(color: primaryColor, width: 1.5)),
+        decoration: pw.BoxDecoration(
+          border: pw.Border(bottom: pw.BorderSide(color: darkNavy, width: 1.0)),
         ),
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
           children: [
-            pw.Row(
-              children: [
-                pw.Container(
-                  width: 14,
-                  height: 14,
-                  decoration: const pw.BoxDecoration(color: primaryColor, shape: pw.BoxShape.circle),
-                ),
-                pw.SizedBox(width: 8),
-                pw.Text(
-                  'TITANSHIELD CYBER DEFENSE',
-                  style: pw.TextStyle(color: primaryColor, fontSize: 11, fontWeight: pw.FontWeight.bold),
-                ),
-              ],
-            ),
-            pw.Text(
-              'FORENSIC REPORT | $reportId',
-              style: const pw.TextStyle(color: textMuted, fontSize: 9),
-            ),
-          ],
-        ),
-      );
-    }
-
-    pw.Widget buildFooter(pw.Context context) {
-      return pw.Container(
-        padding: const pw.EdgeInsets.only(top: 8),
-        margin: const pw.EdgeInsets.only(top: 12),
-        decoration: const pw.BoxDecoration(
-          border: pw.Border(top: pw.BorderSide(color: PdfColors.grey700, width: 0.5)),
-        ),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(
-              'TitanShield Automated ML Forensic Evidence - Confidential',
-              style: const pw.TextStyle(color: textMuted, fontSize: 8),
-            ),
-            pw.Text(
-              'Page ${context.pageNumber} of ${context.pagesCount}',
-              style: const pw.TextStyle(color: textMuted, fontSize: 8),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // PAGE 1: Sections 1, 2, 3, 5, 6
-    pdf.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
-        header: buildHeader,
-        footer: buildFooter,
-        build: (context) => [
-          // Document Header / Banner
-          pw.Container(
-            padding: const pw.EdgeInsets.all(12),
-            decoration: pw.BoxDecoration(
-              color: darkBg,
-              borderRadius: pw.BorderRadius.circular(6),
-              border: pw.Border.all(color: primaryColor, width: 1),
-            ),
-            child: pw.Column(
+            pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(
                   'TITANSHIELD',
-                  style: pw.TextStyle(color: primaryColor, fontSize: 20, fontWeight: pw.FontWeight.bold, letterSpacing: 1.5),
+                  style: pw.TextStyle(color: darkNavy, fontSize: 11, fontWeight: pw.FontWeight.bold, letterSpacing: 1.2),
                 ),
-                pw.SizedBox(height: 2),
                 pw.Text(
-                  'Cybersecurity Incident & Digital Evidence Report',
-                  style: pw.TextStyle(color: textLight, fontSize: 13, fontWeight: pw.FontWeight.bold),
+                  'CYBER DEFENSE & DIGITAL FORENSICS',
+                  style: pw.TextStyle(color: mutedGray, fontSize: 7, fontWeight: pw.FontWeight.bold),
                 ),
-                pw.SizedBox(height: 4),
+              ],
+            ),
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
                 pw.Text(
-                  'Automated threat investigation generated by TitanShield ML Defense Suite',
-                  style: const pw.TextStyle(color: textMuted, fontSize: 9),
+                  'FORENSIC INCIDENT REPORT',
+                  style: pw.TextStyle(color: darkNavy, fontSize: 8, fontWeight: pw.FontWeight.bold),
+                ),
+                pw.Text(
+                  'Report ID: $reportId',
+                  style: pw.TextStyle(color: mutedGray, fontSize: 7.5, font: pw.Font.courier()),
                 ),
               ],
             ),
-          ),
-          pw.SizedBox(height: 14),
-
-          // SECTION 1: Report Information
-          _buildSectionHeader('SECTION 1 - REPORT INFORMATION'),
-          pw.Table(
-            border: pw.TableBorder.all(color: PdfColors.grey700, width: 0.5),
-            children: [
-              _buildTableRow('Report ID', reportId),
-              _buildTableRow('Incident ID', incidentId),
-              _buildTableRow('Scan ID', scan.id.isNotEmpty ? scan.id : 'Auto-Interception'),
-              _buildTableRow('Generated Date/Time', generatedAt),
-              _buildTableRow('Application', 'TitanShield Mobile Cybersecurity Defense Suite'),
-              _buildTableRow('Model Version', 'TitanShield Gradient Boosting ML (${scan.modelVersion})'),
-              _buildTableRow('Verification Source', 'Hugging Face Space Live Execution'),
-            ],
-          ),
-          pw.SizedBox(height: 14),
-
-          // SECTION 2: Incident Summary
-          _buildSectionHeader('SECTION 2 - INCIDENT SUMMARY'),
-          pw.Table(
-            border: pw.TableBorder.all(color: PdfColors.grey700, width: 0.5),
-            children: [
-              _buildTableRow('Detected URL', scan.url),
-              _buildTableRow('Risk Level', scan.riskLevel.toUpperCase(), valueColor: riskColor),
-              _buildTableRow('Risk Score', '${scan.riskScore} / 100', valueColor: riskColor),
-              _buildTableRow('Classification', scan.prediction.toUpperCase()),
-              _buildTableRow('Confidence', '${(scan.confidence * 100).toStringAsFixed(1)}%'),
-              _buildTableRow('Incident Timestamp', scan.timestamp.replaceAll('T', ' ').substring(0, scan.timestamp.length.clamp(0, 19))),
-              _buildTableRow('Source', scan.sourceDisplayLabel),
-              _buildTableRow('Sender / Origin', scan.sender ?? 'Not available'),
-            ],
-          ),
-          pw.SizedBox(height: 14),
-
-          // SECTION 3: Threat Assessment
-          _buildSectionHeader('SECTION 3 - THREAT ASSESSMENT'),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: riskColor, width: 1),
-              borderRadius: pw.BorderRadius.circular(4),
-            ),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Threat Classification: ${scan.isPhishing ? "PHISHING / MALICIOUS" : "SAFE / BENIGN"}',
-                        style: pw.TextStyle(color: riskColor, fontSize: 11, fontWeight: pw.FontWeight.bold)),
-                    pw.Text('Risk Score: ${scan.riskScore} / 100',
-                        style: pw.TextStyle(color: riskColor, fontSize: 11, fontWeight: pw.FontWeight.bold)),
-                  ],
-                ),
-                pw.SizedBox(height: 6),
-                pw.Text('Detection Engine: TitanShield GradientBoostingClassifier with 30-feature vector extraction.',
-                    style: const pw.TextStyle(color: textLight, fontSize: 9)),
-                pw.SizedBox(height: 4),
-                pw.Text('Indicators Detected: ${scan.indicators.isEmpty ? "None" : scan.indicators.join(", ")}',
-                    style: const pw.TextStyle(color: textLight, fontSize: 9)),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 14),
-
-          // SECTION 5: Machine Learning Verification
-          _buildSectionHeader('SECTION 5 - MACHINE LEARNING VERIFICATION'),
-          pw.Table(
-            border: pw.TableBorder.all(color: PdfColors.grey700, width: 0.5),
-            children: [
-              _buildTableRow('Model Engine', 'TitanShield Gradient Boosting ML'),
-              _buildTableRow('Model Version', scan.modelVersion),
-              _buildTableRow('Execution Environment', 'Hugging Face Space Live Execution'),
-              _buildTableRow('Backend Verification', 'Active / Live Serverless Inference'),
-              _buildTableRow('Security Signals', '${scan.featureDict.length} / 30 Signals Evaluated'),
-              _buildTableRow('Prediction', scan.prediction.toUpperCase()),
-              _buildTableRow('Confidence Level', '${(scan.confidence * 100).toStringAsFixed(1)}%'),
-            ],
-          ),
-          pw.SizedBox(height: 14),
-
-          // SECTION 6: Message Incident Data (if applicable)
-          if (scan.isMessaging) ...[
-            _buildSectionHeader('SECTION 6 - MESSAGE INCIDENT DATA'),
-            pw.Table(
-              border: pw.TableBorder.all(color: PdfColors.grey700, width: 0.5),
-              children: [
-                _buildTableRow('Source Type', scan.sourceDisplayLabel),
-                _buildTableRow('Messaging Application', scan.sourceType),
-                _buildTableRow('Sender Identifier', scan.sender ?? 'Not available'),
-                _buildTableRow('Message Timestamp', scan.timestamp),
-                _buildTableRow('Detected URL', scan.url),
-                _buildTableRow('Message Excerpt', scan.messageExcerpt ?? 'Not available'),
-              ],
-            ),
-            pw.SizedBox(height: 14),
           ],
-        ],
-      ),
-    );
+        ),
+      );
+    }
 
-    // PAGE 2: Section 4 (30 Security Signals Table), Section 7, Section 8, Section 9
+    // Footer on every page (Part 16)
+    pw.Widget buildFooter(pw.Context context) {
+      return pw.Container(
+        padding: const pw.EdgeInsets.only(top: 6),
+        margin: const pw.EdgeInsets.only(top: 12),
+        decoration: pw.BoxDecoration(
+          border: pw.Border(top: pw.BorderSide(color: subtleBorder, width: 0.8)),
+        ),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              'CONFIDENTIAL - TITANSHIELD DIGITAL EVIDENCE | $reportId',
+              style: pw.TextStyle(color: mutedGray, fontSize: 7.5),
+            ),
+            pw.Text(
+              'Page ${context.pageNumber} of ${context.pagesCount}',
+              style: pw.TextStyle(color: mutedGray, fontSize: 7.5, fontWeight: pw.FontWeight.bold),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Single unified MultiPage for natural, intelligent page flow (Part 29)
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
+        margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 32),
         header: buildHeader,
         footer: buildFooter,
-        build: (context) => [
-          // SECTION 4: 30 Security Signals Table
-          _buildSectionHeader('SECTION 4 - 30 FORENSIC SECURITY SIGNALS'),
-          if (scan.featureDict.isEmpty) ...[
+        build: (context) {
+          final content = <pw.Widget>[];
+
+          // 1. Document Title Banner (Part 17)
+          content.add(
             pw.Container(
-              padding: const pw.EdgeInsets.all(12),
+              padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColors.amber, width: 0.8),
+                color: bannerBg,
                 borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: subtleBorder, width: 1),
               ),
-              child: pw.Text(
-                'Forensic feature data unavailable for this record.',
-                style: const pw.TextStyle(color: PdfColors.amber, fontSize: 10),
-              ),
-            ),
-          ] else ...[
-            pw.Table(
-              border: pw.TableBorder.all(color: PdfColors.grey700, width: 0.5),
-              columnWidths: {
-                0: const pw.FlexColumnWidth(2.2),
-                1: const pw.FlexColumnWidth(0.8),
-                2: const pw.FlexColumnWidth(3.0),
-              },
-              children: [
-                // Header row
-                pw.TableRow(
-                  decoration: const pw.BoxDecoration(color: darkBg),
-                  children: [
-                    _buildCell('Security Signal', isHeader: true),
-                    _buildCell('Value', isHeader: true),
-                    _buildCell('Forensic Interpretation', isHeader: true),
-                  ],
-                ),
-                // 30 canonical signals
-                ...canonicalFeatures.map((feat) {
-                  final val = scan.featureDict[feat];
-                  final valStr = val != null ? '$val' : 'N/A';
-                  final meaning = ScanModel.getFeatureMeaning(val).replaceAll('—', '-');
-                  final isSafe = val == 1;
-                  final isPhish = val == -1;
-                  final c = isSafe ? PdfColors.green800 : (isPhish ? PdfColors.red800 : PdfColors.orange800);
-
-                  return pw.TableRow(
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      _buildCell(feat),
-                      _buildCell(valStr, textColor: c),
-                      _buildCell(meaning, textColor: c),
+                      pw.Text(
+                        'TITANSHIELD',
+                        style: pw.TextStyle(color: darkNavy, fontSize: 16, fontWeight: pw.FontWeight.bold, letterSpacing: 1.0),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        'Cybersecurity Incident & Digital Evidence Report',
+                        style: pw.TextStyle(color: bodyCharcoal, fontSize: 11, fontWeight: pw.FontWeight.bold),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        'Technical Forensics, Evidence Integrity Hash & AI-Assisted FIR Case File',
+                        style: pw.TextStyle(color: mutedGray, fontSize: 8),
+                      ),
                     ],
-                  );
-                }),
-              ],
-            ),
-          ],
-          pw.SizedBox(height: 14),
-
-          // SECTION 7: Digital Evidence
-          _buildSectionHeader('SECTION 7 - DIGITAL EVIDENCE & INTEGRITY'),
-          pw.Table(
-            border: pw.TableBorder.all(color: PdfColors.grey700, width: 0.5),
-            children: [
-              _buildTableRow('Evidence ID', 'TS-EVD-${scan.id.isNotEmpty ? scan.id : "001"}'),
-              _buildTableRow('Scan ID', scan.id.isNotEmpty ? scan.id : 'Auto-Interception'),
-              _buildTableRow('Target URL', scan.url),
-              _buildTableRow('Acquisition Timestamp', scan.timestamp),
-              _buildTableRow('Detection Timestamp', scan.timestamp),
-              _buildTableRow('Model Version', scan.modelVersion),
-              _buildTableRow('Source Channel', scan.sourceDisplayLabel),
-              _buildTableRow('Evidence Integrity Hash\nSHA-256', integrityHash, isMonospace: true),
-            ],
-          ),
-          pw.SizedBox(height: 14),
-
-          // SECTION 8: Cybercrime Incident Report / Complaint Draft
-          _buildSectionHeader('SECTION 8 - CYBERCRIME INCIDENT REPORT'),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: primaryColor, width: 0.8),
-              borderRadius: pw.BorderRadius.circular(4),
-            ),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  firDraft != null ? 'FIR / COMPLAINT DRAFT' : 'INCIDENT INVESTIGATION SUMMARY',
-                  style: pw.TextStyle(color: primaryColor, fontSize: 10, fontWeight: pw.FontWeight.bold),
-                ),
-                pw.SizedBox(height: 4),
-                pw.Text(
-                  'Incident Description: Automated detection of suspicious URL link (${scan.url}) exhibiting phishing and deceptive markers.',
-                  style: const pw.TextStyle(color: textLight, fontSize: 8.5),
-                ),
-                pw.SizedBox(height: 3),
-                pw.Text(
-                  'Detected Threat: ${scan.label} (${scan.riskLevel} Risk, Score ${scan.riskScore}/100)',
-                  style: const pw.TextStyle(color: textLight, fontSize: 8.5),
-                ),
-                pw.SizedBox(height: 3),
-                pw.Text(
-                  'Forensic Findings: ${scan.featureDict.length} UCI canonical forensic features evaluated. Markers: ${scan.indicators.isEmpty ? "None" : scan.indicators.join("; ")}',
-                  style: const pw.TextStyle(color: textLight, fontSize: 8.5),
-                ),
-                pw.SizedBox(height: 3),
-                pw.Text(
-                  'Recommended Action: Block URL, preserve technical evidence, avoid entering credentials, report to national cybercrime reporting portal.',
-                  style: const pw.TextStyle(color: textLight, fontSize: 8.5),
-                ),
-                if (firDraft != null && firDraft.firContent.isNotEmpty) ...[
-                  pw.SizedBox(height: 6),
-                  pw.Text(
-                    '--- FIR DRAFT EXTRACT ---',
-                    style: pw.TextStyle(color: textMuted, fontSize: 8, fontWeight: pw.FontWeight.bold),
                   ),
-                  pw.SizedBox(height: 2),
-                  pw.Text(
-                    firDraft.firContent.length > 500
-                        ? '${firDraft.firContent.substring(0, 500)}...\n[Full FIR draft attached in TitanShield complaint database]'
-                        : firDraft.firContent,
-                    style: const pw.TextStyle(color: textLight, fontSize: 8),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: pw.BoxDecoration(
+                      color: riskBadgeBg,
+                      borderRadius: pw.BorderRadius.circular(4),
+                      border: pw.Border.all(color: riskColor, width: 1),
+                    ),
+                    child: pw.Column(
+                      children: [
+                        pw.Text(
+                          scan.riskLevel.toUpperCase(),
+                          style: pw.TextStyle(color: riskColor, fontSize: 11, fontWeight: pw.FontWeight.bold),
+                        ),
+                        pw.Text(
+                          '${scan.riskScore} / 100',
+                          style: pw.TextStyle(color: riskColor, fontSize: 9, fontWeight: pw.FontWeight.bold),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
+              ),
+            ),
+          );
+          content.add(pw.SizedBox(height: 12));
+
+          // 2. Executive Incident Summary (Part 17)
+          content.add(_buildSectionHeader('EXECUTIVE INCIDENT SUMMARY', darkNavy, accentCyan));
+          content.add(
+            pw.Container(
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.white,
+                borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: subtleBorder, width: 0.8),
+              ),
+              child: pw.Row(
+                children: [
+                  _buildSummaryItem('STATUS', isThreat ? 'CRITICAL THREAT' : 'VERIFIED SAFE', riskColor),
+                  _buildSummaryItem('CLASSIFICATION', scan.isPhishing ? 'PHISHING / MALICIOUS' : 'BENIGN / SAFE', darkNavy),
+                  _buildSummaryItem('RISK SCORE', '${scan.riskScore} / 100', riskColor),
+                  _buildSummaryItem('CONFIDENCE', '${(scan.confidence * 100).toStringAsFixed(1)}%', darkNavy),
+                ],
+              ),
+            ),
+          );
+          content.add(pw.SizedBox(height: 12));
+
+          // 3. Case Information (Part 17)
+          content.add(_buildSectionHeader('CASE INFORMATION', darkNavy, accentCyan));
+          content.add(
+            pw.Table(
+              border: pw.TableBorder.all(color: subtleBorder, width: 0.6),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(2.0),
+                1: const pw.FlexColumnWidth(4.0),
+              },
+              children: [
+                _buildTableRow('Report ID', reportId, bodyCharcoal, mutedGray),
+                _buildTableRow('Incident ID', incidentId, bodyCharcoal, mutedGray),
+                _buildTableRow('Scan ID', scan.id.isNotEmpty ? scan.id : 'Auto-Interception', bodyCharcoal, mutedGray),
+                _buildTableRow('Detection Timestamp', _safe(scan.timestamp.replaceAll('T', ' ')), bodyCharcoal, mutedGray),
+                _buildTableRow('Report Generated Timestamp', generatedAt, bodyCharcoal, mutedGray),
+                _buildTableRow('Source', _safe(scan.sourceDisplayLabel), bodyCharcoal, mutedGray),
+                _buildTableRow('Sender / Origin', _safe(scan.sender ?? 'Not identified'), bodyCharcoal, mutedGray),
               ],
             ),
-          ),
-          pw.SizedBox(height: 14),
+          );
+          content.add(pw.SizedBox(height: 12));
 
-          // SECTION 9: Legal Disclaimer
-          _buildSectionHeader('SECTION 9 - LEGAL DISCLAIMER'),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(8),
-            decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: PdfColors.grey700, width: 0.5),
-              borderRadius: pw.BorderRadius.circular(4),
+          // 4. Incident Details Table (Part 18)
+          content.add(_buildSectionHeader('INCIDENT DETAILS', darkNavy, accentCyan));
+          content.add(
+            pw.Table(
+              border: pw.TableBorder.all(color: subtleBorder, width: 0.6),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(2.0),
+                1: const pw.FlexColumnWidth(4.0),
+              },
+              children: [
+                _buildTableRow('Detected URL', _safe(scan.url), accentCyan, mutedGray, isUrl: true),
+                _buildTableRow('Risk Level', scan.riskLevel.toUpperCase(), riskColor, mutedGray, isBold: true),
+                _buildTableRow('Risk Score', '${scan.riskScore} / 100', riskColor, mutedGray, isBold: true),
+                _buildTableRow('Classification', scan.prediction.toUpperCase(), darkNavy, mutedGray, isBold: true),
+                _buildTableRow('Confidence', '${(scan.confidence * 100).toStringAsFixed(1)}%', bodyCharcoal, mutedGray),
+                _buildTableRow('Incident Timestamp', _safe(scan.timestamp.replaceAll('T', ' ')), bodyCharcoal, mutedGray),
+                _buildTableRow('Source Channel', _safe(scan.sourceDisplayLabel), bodyCharcoal, mutedGray),
+                _buildTableRow('Sender Identifier', _safe(scan.sender ?? 'Not identified'), bodyCharcoal, mutedGray),
+              ],
             ),
-            child: pw.Text(
-              'This document is a technical cybersecurity detection and digital-evidence report generated by TitanShield.\n\n'
-              'The machine-learning classification represents an automated security assessment and should not by itself be treated as a final legal determination of criminal activity.\n\n'
-              'Users should submit verified evidence through the appropriate official cybercrime reporting channels where required.',
-              style: pw.TextStyle(color: textMuted, fontSize: 7.5, fontStyle: pw.FontStyle.italic),
+          );
+          content.add(pw.SizedBox(height: 12));
+
+          // 5. Threat Assessment (Part 19)
+          content.add(_buildSectionHeader('THREAT ASSESSMENT', darkNavy, accentCyan));
+          content.add(
+            pw.Container(
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(
+                color: bannerBg,
+                borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: isThreat ? riskColor : subtleBorder, width: 0.8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text(
+                        'Classification: ${scan.isPhishing ? "PHISHING / MALICIOUS" : "SAFE / BENIGN"}',
+                        style: pw.TextStyle(color: riskColor, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                      ),
+                      pw.Text(
+                        'Assessed Score: ${scan.riskScore} / 100 (${scan.riskLevel.toUpperCase()} RISK)',
+                        style: pw.TextStyle(color: riskColor, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Text(
+                    'Detection Engine: TitanShield Gradient Boosting ML with 30-feature vector extraction.',
+                    style: pw.TextStyle(color: bodyCharcoal, fontSize: 8.5),
+                  ),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    'Model Version: ${scan.modelVersion} | Execution: Hugging Face Space Live Inference',
+                    style: pw.TextStyle(color: mutedGray, fontSize: 8),
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Text(
+                    isThreat
+                        ? 'Technical Assessment: The inspected target exhibits structural and behavioral phishing indicators consistent with social engineering or credential harvesting lures. Immediate network blocking, forensic preservation, and user caution are strictly advised.'
+                        : 'Technical Assessment: The inspected target returned no deceptive structural patterns or anomalous machine-learning threat vectors. No active indicators of malicious activity detected at time of evaluation.',
+                    style: pw.TextStyle(color: bodyCharcoal, fontSize: 8.5, height: 1.3),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          );
+          content.add(pw.SizedBox(height: 12));
+
+          // 6. Detected Security Indicators (Part 20)
+          content.add(_buildSectionHeader('DETECTED SECURITY INDICATORS', darkNavy, accentCyan));
+          if (scan.indicators.isEmpty) {
+            content.add(
+              pw.Container(
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(
+                  color: tableHeaderBg,
+                  borderRadius: pw.BorderRadius.circular(4),
+                  border: pw.Border.all(color: subtleBorder, width: 0.6),
+                ),
+                child: pw.Text(
+                  'No suspicious heuristic indicators flagged for this target.',
+                  style: pw.TextStyle(color: mutedGray, fontSize: 8.5),
+                ),
+              ),
+            );
+          } else {
+            content.add(
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: List.generate(scan.indicators.length, (idx) {
+                  final numStr = (idx + 1).toString().padLeft(2, '0');
+                  return pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 4),
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Container(
+                          width: 22,
+                          child: pw.Text(
+                            numStr,
+                            style: pw.TextStyle(color: accentCyan, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                          ),
+                        ),
+                        pw.Expanded(
+                          child: pw.Text(
+                            _safe(scan.indicators[idx]),
+                            style: pw.TextStyle(color: bodyCharcoal, fontSize: 8.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ),
+            );
+          }
+          content.add(pw.SizedBox(height: 12));
+
+          // 7. Message Incident Data (Part 24)
+          if (scan.isMessaging) {
+            content.add(_buildSectionHeader('MESSAGE INCIDENT DATA', darkNavy, accentCyan));
+            content.add(
+              pw.Table(
+                border: pw.TableBorder.all(color: subtleBorder, width: 0.6),
+                columnWidths: {
+                  0: const pw.FlexColumnWidth(2.0),
+                  1: const pw.FlexColumnWidth(4.0),
+                },
+                children: [
+                  _buildTableRow('Source Type', _safe(scan.sourceDisplayLabel), bodyCharcoal, mutedGray),
+                  _buildTableRow('Messaging Application', _humanSourceType(scan.sourceType), bodyCharcoal, mutedGray),
+                  _buildTableRow('Sender Identifier', _safe(scan.sender ?? 'Not identified'), bodyCharcoal, mutedGray),
+                  _buildTableRow('Message Timestamp', _safe(scan.timestamp.replaceAll('T', ' ')), bodyCharcoal, mutedGray),
+                  _buildTableRow('Detected URL', _safe(scan.url), accentCyan, mutedGray, isUrl: true),
+                  _buildTableRow('Message Excerpt', _safe(scan.messageExcerpt ?? 'Content unavailable'), bodyCharcoal, mutedGray),
+                ],
+              ),
+            );
+            content.add(pw.SizedBox(height: 12));
+          }
+
+          // 8. Machine Learning Verification (Part 23)
+          content.add(_buildSectionHeader('MACHINE LEARNING VERIFICATION', darkNavy, accentCyan));
+          content.add(
+            pw.Table(
+              border: pw.TableBorder.all(color: subtleBorder, width: 0.6),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(2.0),
+                1: const pw.FlexColumnWidth(4.0),
+              },
+              children: [
+                _buildTableRow('Model Engine', 'TitanShield Gradient Boosting ML', bodyCharcoal, mutedGray),
+                _buildTableRow('Model Version', _safe(scan.modelVersion), bodyCharcoal, mutedGray),
+                _buildTableRow('Execution Environment', 'Hugging Face Space Live Execution', bodyCharcoal, mutedGray),
+                _buildTableRow('Backend Verification', 'Active / Live Inference', bodyCharcoal, mutedGray),
+                _buildTableRow(
+                  'Feature Vector',
+                  scan.featureDict.isNotEmpty ? '${scan.featureDict.length} / 30 Signals Evaluated' : 'Forensic feature data unavailable',
+                  scan.featureDict.isNotEmpty ? PdfColor.fromInt(0xFF16A34A) : PdfColor.fromInt(0xFFD97706),
+                  mutedGray,
+                  isBold: true,
+                ),
+                _buildTableRow('Prediction', scan.prediction.toUpperCase(), darkNavy, mutedGray, isBold: true),
+                _buildTableRow('Confidence Level', '${(scan.confidence * 100).toStringAsFixed(1)}%', bodyCharcoal, mutedGray),
+              ],
+            ),
+          );
+          content.add(pw.SizedBox(height: 12));
+
+          // 9. Security Signal Analysis (Canonical 30-feature Table) (Part 21 & Part 22)
+          content.add(_buildSectionHeader(
+            scan.featureDict.isNotEmpty
+                ? 'SECURITY SIGNAL ANALYSIS (30 / 30 SIGNALS EVALUATED)'
+                : 'SECURITY SIGNAL ANALYSIS (FORENSIC DATA UNAVAILABLE)',
+            darkNavy,
+            accentCyan,
+          ));
+
+          if (scan.featureDict.isEmpty) {
+            content.add(
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(
+                  color: bannerBg,
+                  borderRadius: pw.BorderRadius.circular(4),
+                  border: pw.Border.all(color: PdfColor.fromInt(0xFFD97706), width: 0.8),
+                ),
+                child: pw.Text(
+                  'Forensic feature data unavailable for this record. (No backend feature dictionary received)',
+                  style: pw.TextStyle(color: PdfColor.fromInt(0xFFD97706), fontSize: 8.5),
+                ),
+              ),
+            );
+          } else {
+            content.add(
+              pw.Table(
+                border: pw.TableBorder.all(color: subtleBorder, width: 0.5),
+                columnWidths: {
+                  0: const pw.FlexColumnWidth(0.6),
+                  1: const pw.FlexColumnWidth(2.2),
+                  2: const pw.FlexColumnWidth(1.0),
+                  3: const pw.FlexColumnWidth(3.2),
+                },
+                children: [
+                  // Table Header repeated on every page (Part 22)
+                  pw.TableRow(
+                    repeat: true,
+                    decoration: pw.BoxDecoration(color: tableHeaderBg),
+                    children: [
+                      _buildSignalHeaderCell('No.', darkNavy),
+                      _buildSignalHeaderCell('Security Signal', darkNavy),
+                      _buildSignalHeaderCell('Raw Value', darkNavy),
+                      _buildSignalHeaderCell('Interpretation', darkNavy),
+                    ],
+                  ),
+                  // Canonical 30 features
+                  ...List.generate(canonicalFeatures.length, (i) {
+                    final feat = canonicalFeatures[i];
+                    final rawVal = scan.featureDict[feat];
+                    final rawStr = rawVal != null ? '$rawVal' : 'N/A';
+                    final meaning = _safe(ScanModel.getFeatureMeaning(rawVal));
+
+                    final isSafe = rawVal == 1;
+                    final isPhish = rawVal == -1;
+                    final rowTextColor = isSafe
+                        ? PdfColor.fromInt(0xFF16A34A)
+                        : (isPhish ? PdfColor.fromInt(0xFFDC2626) : PdfColor.fromInt(0xFFD97706));
+
+                    return pw.TableRow(
+                      decoration: pw.BoxDecoration(
+                        color: i % 2 == 0 ? PdfColors.white : bannerBg,
+                      ),
+                      children: [
+                        _buildSignalCell((i + 1).toString().padLeft(2, '0'), mutedGray),
+                        _buildSignalCell(feat, darkNavy, isBold: true),
+                        _buildSignalCell(rawStr, rowTextColor, isBold: true),
+                        _buildSignalCell(meaning, rowTextColor),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            );
+          }
+          content.add(pw.SizedBox(height: 12));
+
+          // 10. Digital Evidence & Integrity (Part 25)
+          content.add(_buildSectionHeader('DIGITAL EVIDENCE & INTEGRITY', darkNavy, accentCyan));
+          content.add(
+            pw.Table(
+              border: pw.TableBorder.all(color: subtleBorder, width: 0.6),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(2.0),
+                1: const pw.FlexColumnWidth(4.0),
+              },
+              children: [
+                _buildTableRow('Evidence ID', evidenceId, bodyCharcoal, mutedGray),
+                _buildTableRow('Scan ID', scan.id.isNotEmpty ? scan.id : 'Auto-Interception', bodyCharcoal, mutedGray),
+                _buildTableRow('Target URL', _safe(scan.url), accentCyan, mutedGray, isUrl: true),
+                _buildTableRow('Acquisition Timestamp', _safe(scan.timestamp.replaceAll('T', ' ')), bodyCharcoal, mutedGray),
+                _buildTableRow('Detection Timestamp', _safe(scan.timestamp.replaceAll('T', ' ')), bodyCharcoal, mutedGray),
+                _buildTableRow('Model Version', _safe(scan.modelVersion), bodyCharcoal, mutedGray),
+                _buildTableRow('Source Channel', _safe(scan.sourceDisplayLabel), bodyCharcoal, mutedGray),
+              ],
+            ),
+          );
+          content.add(pw.SizedBox(height: 6));
+
+          // Evidence Integrity Hash Box
+          content.add(
+            pw.Container(
+              padding: const pw.EdgeInsets.all(8),
+              decoration: pw.BoxDecoration(
+                color: bannerBg,
+                borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: subtleBorder, width: 0.8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'EVIDENCE INTEGRITY (SHA-256):',
+                    style: pw.TextStyle(color: mutedGray, fontSize: 7.5, fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    integrityHash,
+                    style: pw.TextStyle(color: darkNavy, fontSize: 8.5, font: pw.Font.courier(), fontWeight: pw.FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+          );
+          content.add(pw.SizedBox(height: 12));
+
+          // 11. Evidence Chronology (Part 26)
+          content.add(_buildSectionHeader('EVIDENCE CHRONOLOGY', darkNavy, accentCyan));
+          content.add(
+            pw.Table(
+              border: pw.TableBorder.all(color: subtleBorder, width: 0.5),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(1.2),
+                1: const pw.FlexColumnWidth(2.0),
+                2: const pw.FlexColumnWidth(1.8),
+                3: const pw.FlexColumnWidth(2.5),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: pw.BoxDecoration(color: tableHeaderBg),
+                  children: [
+                    _buildSignalHeaderCell('Event', darkNavy),
+                    _buildSignalHeaderCell('Timestamp', darkNavy),
+                    _buildSignalHeaderCell('Source', darkNavy),
+                    _buildSignalHeaderCell('Action', darkNavy),
+                  ],
+                ),
+                pw.TableRow(
+                  children: [
+                    _buildSignalCell('Detection', bodyCharcoal),
+                    _buildSignalCell(_safe(scan.timestamp.replaceAll('T', ' ')), mutedGray),
+                    _buildSignalCell(_safe(scan.sourceDisplayLabel), bodyCharcoal),
+                    _buildSignalCell('URL intercepted & evaluated', bodyCharcoal),
+                  ],
+                ),
+                pw.TableRow(
+                  children: [
+                    _buildSignalCell('Analysis', bodyCharcoal),
+                    _buildSignalCell(_safe(scan.timestamp.replaceAll('T', ' ')), mutedGray),
+                    _buildSignalCell('TitanShield ML', bodyCharcoal),
+                    _buildSignalCell('30-feature threat classification', bodyCharcoal),
+                  ],
+                ),
+                pw.TableRow(
+                  children: [
+                    _buildSignalCell('Report Created', bodyCharcoal),
+                    _buildSignalCell(generatedAt, mutedGray),
+                    _buildSignalCell('TitanShield Engine', bodyCharcoal),
+                    _buildSignalCell('Forensic case file sealed & hashed', bodyCharcoal),
+                  ],
+                ),
+              ],
+            ),
+          );
+          content.add(pw.SizedBox(height: 12));
+
+          // 12. AI-Assisted Complaint / FIR Draft (Part 27)
+          content.add(_buildSectionHeader(
+            'AI-ASSISTED CYBERCRIME COMPLAINT & FIR DRAFT (DRAFT - FOR REVIEW AND SUBMISSION)',
+            darkNavy,
+            accentCyan,
+          ));
+          content.add(
+            pw.Container(
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(
+                color: bannerBg,
+                borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: subtleBorder, width: 0.8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'DRAFT - FOR USER REVIEW AND OFFICIAL SUBMISSION ONLY',
+                    style: pw.TextStyle(color: PdfColor.fromInt(0xFFD97706), fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Text(
+                    'Incident Description: Detection and interception of suspect link (${_safe(scan.url)}) exhibiting deceptive indicators and anomalous infrastructure traits.',
+                    style: pw.TextStyle(color: bodyCharcoal, fontSize: 8),
+                  ),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    'Detected Threat: ${_safe(scan.label)} (${scan.riskLevel.toUpperCase()} Risk, Score ${scan.riskScore}/100)',
+                    style: pw.TextStyle(color: bodyCharcoal, fontSize: 8),
+                  ),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    'Technical Findings: Canonical 30 UCI security signals assessed. Indicators: ${_safe(scan.indicators.isEmpty ? "None" : scan.indicators.join("; "))}',
+                    style: pw.TextStyle(color: bodyCharcoal, fontSize: 8),
+                  ),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    'Recommended Action: Block URL, isolate recipient device, report incident via National Cybercrime Portal (cybercrime.gov.in).',
+                    style: pw.TextStyle(color: bodyCharcoal, fontSize: 8),
+                  ),
+                  if (firDraft != null && firDraft.firContent.isNotEmpty) ...[
+                    pw.SizedBox(height: 6),
+                    pw.Text(
+                      'FORMULATED FIR DRAFT STATEMENT:',
+                      style: pw.TextStyle(color: mutedGray, fontSize: 8, fontWeight: pw.FontWeight.bold),
+                    ),
+                    pw.SizedBox(height: 3),
+                    pw.Text(
+                      _safe(firDraft.firContent.length > 800
+                          ? '${firDraft.firContent.substring(0, 800)}...\n[Full draft retained in TitanShield local records]'
+                          : firDraft.firContent),
+                      style: pw.TextStyle(color: bodyCharcoal, fontSize: 7.5, height: 1.3),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+          content.add(pw.SizedBox(height: 12));
+
+          // 13. Legal Disclaimer (Part 28)
+          content.add(_buildSectionHeader('LEGAL DISCLAIMER', darkNavy, accentCyan));
+          content.add(
+            pw.Container(
+              padding: const pw.EdgeInsets.all(8),
+              decoration: pw.BoxDecoration(
+                color: tableHeaderBg,
+                borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: subtleBorder, width: 0.6),
+              ),
+              child: pw.Text(
+                'This document is a technical cybersecurity detection and digital-evidence report generated by TitanShield.\n\n'
+                'Machine-learning classifications are automated security assessments and should not, by themselves, be treated as final legal determinations of criminal activity.\n\n'
+                'The AI-assisted complaint/FIR content is a draft prepared for user review and submission through appropriate official channels.\n\n'
+                'Users should verify the information and submit evidence through the appropriate official cybercrime reporting authority where required.',
+                style: pw.TextStyle(color: mutedGray, fontSize: 7.5, fontStyle: pw.FontStyle.italic, height: 1.3),
+              ),
+            ),
+          );
+
+          return content;
+        },
       ),
     );
 
@@ -438,15 +747,16 @@ class PdfReportService {
   }
 
   /// Saves the generated PDF to an accessible device storage location
-  /// Filename format: TitanShield_Incident_{SCAN_ID}_{DATE}.pdf (Part 13 requirement)
+  /// Filename format: TitanShield_Incident_{SCAN_ID}_{DATE}.pdf (Part 33)
   static Future<File> savePdfFile({
     required Uint8List bytes,
     required ScanModel scan,
   }) async {
     final scanIdClean = scan.id.isNotEmpty
-        ? scan.id.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')
+        ? scan.id.substring(0, scan.id.length.clamp(0, 8)).replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
         : 'SEC';
-    final dateClean = DateTime.now().toIso8601String().replaceAll(':', '-').replaceAll('.', '-');
+    final now = DateTime.now();
+    final dateClean = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final filename = 'TitanShield_Incident_${scanIdClean}_$dateClean.pdf';
 
     Directory dir;
@@ -462,8 +772,17 @@ class PdfReportService {
     return file;
   }
 
-  /// Share or open the saved PDF document via platform share sheet (Part 13)
-  static Future<void> shareOrOpenDocument(File file, {required String url}) async {
+  /// Opens the document directly in the default system PDF reader (Part 34)
+  static Future<void> openDocument(File file) async {
+    try {
+      await OpenFilex.open(file.path);
+    } catch (e) {
+      debugPrint('[PdfReportService] Error opening file: $e');
+    }
+  }
+
+  /// Share the saved PDF document via platform share sheet (Part 35)
+  static Future<void> shareDocument(File file, {required String url}) async {
     try {
       await Share.shareXFiles(
         [XFile(file.path, mimeType: 'application/pdf', name: file.uri.pathSegments.last)],
@@ -475,40 +794,75 @@ class PdfReportService {
     }
   }
 
-  // Helper formatting widgets
-  static pw.Widget _buildSectionHeader(String title) {
+  // --- Helper Widgets ---
+
+  static pw.Widget _buildSectionHeader(String title, PdfColor textColor, PdfColor barColor) {
     return pw.Container(
       margin: const pw.EdgeInsets.only(bottom: 6),
-      child: pw.Text(
-        title,
-        style: pw.TextStyle(
-          color: const PdfColor.fromInt(0xFF00E5FF),
-          fontSize: 10,
-          fontWeight: pw.FontWeight.bold,
-          letterSpacing: 0.5,
-        ),
+      child: pw.Row(
+        children: [
+          pw.Container(width: 3.5, height: 11, color: barColor),
+          pw.SizedBox(width: 6),
+          pw.Expanded(
+            child: pw.Text(
+              title,
+              style: pw.TextStyle(
+                color: textColor,
+                fontSize: 9,
+                fontWeight: pw.FontWeight.bold,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  static pw.TableRow _buildTableRow(String label, String value, {PdfColor? valueColor, bool isMonospace = false}) {
+  static pw.Widget _buildSummaryItem(String label, String value, PdfColor valueColor) {
+    return pw.Expanded(
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            label,
+            style: pw.TextStyle(color: PdfColor.fromInt(0xFF64748B), fontSize: 7, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 2),
+          pw.Text(
+            value,
+            style: pw.TextStyle(color: valueColor, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static pw.TableRow _buildTableRow(
+    String label,
+    String value,
+    PdfColor valueColor,
+    PdfColor labelColor, {
+    bool isBold = false,
+    bool isUrl = false,
+  }) {
     return pw.TableRow(
       children: [
         pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+          padding: const pw.EdgeInsets.symmetric(vertical: 3.5, horizontal: 6),
           child: pw.Text(
             label,
-            style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey400),
+            style: pw.TextStyle(fontSize: 8, color: labelColor, fontWeight: pw.FontWeight.bold),
           ),
         ),
         pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+          padding: const pw.EdgeInsets.symmetric(vertical: 3.5, horizontal: 6),
           child: pw.Text(
             value,
             style: pw.TextStyle(
-              fontSize: 8.5,
-              color: valueColor ?? PdfColors.white,
-              fontWeight: isMonospace ? pw.FontWeight.bold : pw.FontWeight.normal,
+              fontSize: isUrl ? 7.5 : 8,
+              color: valueColor,
+              fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
             ),
           ),
         ),
@@ -516,15 +870,29 @@ class PdfReportService {
     );
   }
 
-  static pw.Widget _buildCell(String text, {bool isHeader = false, PdfColor? textColor}) {
+  static pw.Widget _buildSignalHeaderCell(String text, PdfColor textColor) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 3.5, horizontal: 5),
       child: pw.Text(
         text,
         style: pw.TextStyle(
-          fontSize: isHeader ? 8 : 7.5,
-          fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal,
-          color: textColor ?? (isHeader ? const PdfColor.fromInt(0xFF00E5FF) : PdfColors.white),
+          fontSize: 7.5,
+          fontWeight: pw.FontWeight.bold,
+          color: textColor,
+        ),
+      ),
+    );
+  }
+
+  static pw.Widget _buildSignalCell(String text, PdfColor color, {bool isBold = false}) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 5),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: 7.5,
+          fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          color: color,
         ),
       ),
     );

@@ -19,13 +19,15 @@ import java.util.regex.Pattern
 
 /**
  * Production Android NotificationListenerService for TitanShield Messaging Link Protection.
- * Strictly fulfills Parts 10-27:
+ * Strictly fulfills Parts 4, 5, 6, 11, 12, 13, 14, 15:
  * - Implements lifecycle hooks: onListenerConnected, onListenerDisconnected, onNotificationRemoved
  * - Tracks connection state (DISCONNECTED, CONNECTING, CONNECTED)
+ * - Safe active notification recovery onListenerConnected
+ * - Safe rebind onListenerDisconnected without unnecessary foreground services
  * - Positively verifies caller against active default messaging application
  * - Supports modern MessagingStyle and EXTRA_MESSAGES (used by Google Messages on Android 11-16)
  * - Extracts visible URLs from EXTRA_TEXT, EXTRA_BIG_TEXT, MessagingStyle, and other extras
- * - Enqueues unhandled events to a durable local offline queue
+ * - Operates independently of FlutterEngine: delegates to native TitanShieldBackgroundScanner when detached
  * - Records privacy-safe developer diagnostics (no full private SMS text or tokens)
  */
 class TitanShieldNotificationListener : NotificationListenerService() {
@@ -178,7 +180,6 @@ class TitanShieldNotificationListener : NotificationListenerService() {
                 diag.put("hasMessagingStyle", hasMessagingStyle)
                 diag.put("containsUrl", containsUrl)
                 if (extractedUrl != null) {
-                    // Privacy-safe truncated/redacted display
                     val safeUrl = if (extractedUrl.length > 40) extractedUrl.substring(0, 37) + "..." else extractedUrl
                     diag.put("lastExtractedUrl", safeUrl)
                 }
@@ -202,12 +203,23 @@ class TitanShieldNotificationListener : NotificationListenerService() {
         super.onListenerConnected()
         connectionState = ListenerState.CONNECTED
         Log.i(TAG, "TitanShieldNotificationListener connected. State: CONNECTED")
+        // Part 11: Safely inspect active notifications for recovery on listener connection
+        recoverActiveNotifications()
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         connectionState = ListenerState.DISCONNECTED
         Log.i(TAG, "TitanShieldNotificationListener disconnected. State: DISCONNECTED")
+
+        // Safe rebind request where Android permits (Android 7.0+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                requestRebind(ComponentName(this, TitanShieldNotificationListener::class.java))
+            } catch (e: Exception) {
+                Log.w(TAG, "Safe requestRebind notice: $e")
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -217,7 +229,7 @@ class TitanShieldNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        // Track removal if necessary; do not interrupt core workflow
+        // Handled silently
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -229,6 +241,31 @@ class TitanShieldNotificationListener : NotificationListenerService() {
             return
         }
 
+        processStatusBarNotification(sbn)
+    }
+
+    /**
+     * Safely recovers existing messaging notifications when listener connects/reconnects.
+     */
+    private fun recoverActiveNotifications() {
+        try {
+            val active = activeNotifications ?: return
+            Log.i(TAG, "Active notification recovery: checking ${active.size} active notifications...")
+            for (sbn in active) {
+                val pkg = sbn.packageName ?: continue
+                if (pkg == applicationContext.packageName) continue
+                if (EXCLUDED_PACKAGES.contains(pkg)) continue
+                processStatusBarNotification(sbn)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Active notification recovery notice: $e")
+        }
+    }
+
+    /**
+     * Common processing pipeline for any incoming or recovered StatusBarNotification.
+     */
+    private fun processStatusBarNotification(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
 
         // 1. Never process our own TitanShield notifications
@@ -238,7 +275,6 @@ class TitanShieldNotificationListener : NotificationListenerService() {
 
         // 2. Defense-in-depth: Exclude known non-messaging packages
         if (EXCLUDED_PACKAGES.contains(packageName)) {
-            Log.d(TAG, "Ignoring excluded application notification: $packageName")
             return
         }
 
@@ -248,11 +284,8 @@ class TitanShieldNotificationListener : NotificationListenerService() {
         val isOemFallback = defaultMessagingPackage == null && KNOWN_OEM_MESSAGING_PACKAGES.contains(packageName)
 
         if (!isDefaultApp && !isOemFallback) {
-            // Not the default messaging app; ignore immediately
             return
         }
-
-        Log.i(TAG, "Processing verified default messaging notification from: $packageName (default: $defaultMessagingPackage)")
 
         val notification = sbn.notification ?: return
         val extras = notification.extras ?: return
@@ -263,7 +296,7 @@ class TitanShieldNotificationListener : NotificationListenerService() {
             "legacy"
         }
 
-        // 4. Robust content extraction (Parts 18 & 19)
+        // 4. Robust content extraction (Parts 13 & 18)
         var title = extras.getString(Notification.EXTRA_TITLE)
             ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
             ?: ""
@@ -354,7 +387,7 @@ class TitanShieldNotificationListener : NotificationListenerService() {
 
         val containsUrl = foundUrl != null
 
-        // Record diagnostic entry (Part 14)
+        // Record diagnostic entry
         recordDiagnostic(
             context = applicationContext,
             packageName = packageName,
@@ -369,7 +402,6 @@ class TitanShieldNotificationListener : NotificationListenerService() {
         )
 
         if (!containsUrl || foundUrl == null) {
-            // No URL found in notification
             return
         }
 
@@ -398,12 +430,21 @@ class TitanShieldNotificationListener : NotificationListenerService() {
             "retryCount" to 0
         )
 
-        // 8. Dispatch to active Flutter engine
+        // 8. Deduplication check (Part 30)
+        val dedupeKey = "$packageName|$title|$foundUrl"
+        if (TitanShieldBackgroundScanner.isDuplicate(applicationContext, dedupeKey)) {
+            Log.i(TAG, "Skipping duplicate messaging notification: $dedupeKey")
+            return
+        }
+
+        // 9. Dispatch to active Flutter engine if running
         val dispatched = MainActivity.dispatchSmsEvent(eventData)
 
-        // 9. If Flutter engine is detached or in background, enqueue to durable local queue (Part 25)
+        // 10. If Flutter engine is detached (UI closed, swiped away, screen locked/off),
+        // execute true native background phishing protection! (Parts 3, 4, 6, 7, 8, 9, 10, 14, 15)
         if (!dispatched) {
-            enqueuePendingNotification(applicationContext, eventData)
+            Log.i(TAG, "Flutter engine inactive. Initiating native background detection pipeline.")
+            TitanShieldBackgroundScanner.processEvent(applicationContext, eventData)
         }
     }
 
@@ -429,24 +470,5 @@ class TitanShieldNotificationListener : NotificationListenerService() {
             return "sms"
         }
         return "messaging_unknown"
-    }
-
-    private fun enqueuePendingNotification(context: Context, data: Map<String, Any>) {
-        try {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val existingJson = prefs.getString(KEY_PENDING_QUEUE, "[]") ?: "[]"
-            val array = JSONArray(existingJson)
-
-            val obj = JSONObject()
-            for ((key, value) in data) {
-                obj.put(key, value)
-            }
-            array.put(obj)
-
-            prefs.edit().putString(KEY_PENDING_QUEUE, array.toString()).apply()
-            Log.d(TAG, "Enqueued pending notification URL scan to local offline queue. Total: ${array.length()}")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error enqueuing pending notification: $e")
-        }
     }
 }

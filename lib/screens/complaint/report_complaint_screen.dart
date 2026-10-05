@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/colors.dart';
 import '../../models/complaint_model.dart';
+import '../../models/scan_model.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/cyber_card.dart';
@@ -11,8 +12,14 @@ import '../fir/ai_fir_draft_screen.dart';
 class ReportComplaintScreen extends StatefulWidget {
   final String? initialUrl;
   final String? evidenceId;
+  final ScanModel? initialScan;
 
-  const ReportComplaintScreen({super.key, this.initialUrl, this.evidenceId});
+  const ReportComplaintScreen({
+    super.key,
+    this.initialUrl,
+    this.evidenceId,
+    this.initialScan,
+  });
 
   @override
   State<ReportComplaintScreen> createState() => _ReportComplaintScreenState();
@@ -141,7 +148,10 @@ class _ReportComplaintScreenState extends State<ReportComplaintScreen> {
                 Navigator.pushReplacement(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => AiFirDraftScreen(complaintId: created.id),
+                    builder: (_) => AiFirDraftScreen(
+                      complaintId: created.id,
+                      scan: widget.initialScan,
+                    ),
                   ),
                 );
               },

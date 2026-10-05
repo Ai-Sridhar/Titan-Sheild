@@ -9,14 +9,20 @@ import '../../widgets/cyber_card.dart';
 import '../../widgets/neon_button.dart';
 import '../../widgets/secure_document_exporter.dart';
 
+/// AI-Assisted FIR Draft Screen
+/// Sole document export center in TitanShield. Fulfills Parts 8, 9, 10, 11, 12, 13, 21, 37.
 class AiFirDraftScreen extends StatefulWidget {
   final String complaintId;
   final String? existingDraftId;
+  final ScanModel? scan;
+  final FirDraftModel? initialDraft;
 
   const AiFirDraftScreen({
     super.key,
     required this.complaintId,
     this.existingDraftId,
+    this.scan,
+    this.initialDraft,
   });
 
   @override
@@ -32,7 +38,13 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
   @override
   void initState() {
     super.initState();
-    _generateOrLoadDraft();
+    if (widget.initialDraft != null) {
+      firDraft = widget.initialDraft;
+      _contentController.text = widget.initialDraft!.firContent;
+      isLoading = false;
+    } else {
+      _generateOrLoadDraft();
+    }
   }
 
   Future<void> _generateOrLoadDraft() async {
@@ -71,16 +83,15 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
     );
   }
 
-  void _downloadDocuments() {
-    if (firDraft == null) return;
-    ScanModel? scan;
+  ScanModel _resolveScan() {
+    if (widget.scan != null) return widget.scan!;
     if (ScanRepository.instance.scans.isNotEmpty) {
-      scan = ScanRepository.instance.scans.first;
+      return ScanRepository.instance.scans.first;
     }
-    scan ??= ScanModel(
-      id: firDraft!.id,
-      url: "https://titanshield.incident/case-${firDraft!.complaintId}",
-      normalizedUrl: "https://titanshield.incident/case-${firDraft!.complaintId}",
+    return ScanModel(
+      id: firDraft?.id ?? 'TS-CASE',
+      url: "https://titanshield.incident/case-${widget.complaintId}",
+      normalizedUrl: "https://titanshield.incident/case-${widget.complaintId}",
       domain: "titanshield.incident",
       prediction: 'phishing',
       label: 'Phishing',
@@ -92,12 +103,26 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
       featuresUsed: 30,
       indicators: ['AI FIR Complaint Record'],
       highlights: [],
-      timestamp: firDraft!.createdAt,
+      timestamp: firDraft?.createdAt ?? DateTime.now().toIso8601String(),
       scanSource: 'complaint',
       sourceType: 'manual',
     );
+  }
 
-    SecureDocumentExporter.exportReport(
+  void _downloadPdf() {
+    if (firDraft == null) return;
+    final scan = _resolveScan();
+    SecureDocumentExporter.downloadPdf(
+      context: context,
+      scan: scan,
+      firDraft: firDraft,
+    );
+  }
+
+  void _sharePdf() {
+    if (firDraft == null) return;
+    final scan = _resolveScan();
+    SecureDocumentExporter.sharePdf(
       context: context,
       scan: scan,
       firDraft: firDraft,
@@ -207,7 +232,7 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                                Row(
+                              Row(
                                 children: const [
                                   Icon(Icons.gavel, color: AppColors.primary, size: 18),
                                   SizedBox(width: 8),
@@ -256,14 +281,17 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    isEditing ? "Editing FIR Content" : "FIR Draft Document",
-                                    style: const TextStyle(
-                                      color: AppColors.textPrimary,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
+                                  Expanded(
+                                    child: Text(
+                                      isEditing ? "Editing FIR Content" : "FIR Draft Document",
+                                      style: const TextStyle(
+                                        color: AppColors.textPrimary,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
@@ -304,21 +332,90 @@ class _AiFirDraftScreenState extends State<AiFirDraftScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 20),
+
+                        // DOCUMENTS & EVIDENCE Section (Part 9 & Part 37)
+                        CyberCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: const [
+                                  Icon(Icons.folder_shared_outlined, color: AppColors.primary, size: 20),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      "DOCUMENTS & EVIDENCE",
+                                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Divider(color: AppColors.border, height: 16),
+                              const Text(
+                                "Secure export requires device authentication (fingerprint, face, PIN, or password).",
+                                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                              ),
+                              const SizedBox(height: 14),
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  // Breakpoint: Stack vertically on phones where width < 420 to prevent RenderFlex overflow
+                                  final isStacked = constraints.maxWidth < 420;
+                                  if (isStacked) {
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        NeonButton(
+                                          text: "🔒 DOWNLOAD PDF",
+                                          icon: Icons.download_rounded,
+                                          color: AppColors.primaryNeon,
+                                          onPressed: _downloadPdf,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        NeonButton(
+                                          text: "🔒 SHARE PDF",
+                                          icon: Icons.share_rounded,
+                                          isOutlined: true,
+                                          onPressed: _sharePdf,
+                                        ),
+                                      ],
+                                    );
+                                  } else {
+                                    return Row(
+                                      children: [
+                                        Expanded(
+                                          child: NeonButton(
+                                            text: "🔒 DOWNLOAD PDF",
+                                            icon: Icons.download_rounded,
+                                            color: AppColors.primaryNeon,
+                                            onPressed: _downloadPdf,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: NeonButton(
+                                            text: "🔒 SHARE PDF",
+                                            icon: Icons.share_rounded,
+                                            isOutlined: true,
+                                            onPressed: _sharePdf,
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
 
                         // Action Buttons
                         NeonButton(
                           text: "COPY COMPLETE FIR DRAFT",
                           icon: Icons.copy,
                           onPressed: _copyDraft,
-                        ),
-                        const SizedBox(height: 12),
-
-                        NeonButton(
-                          text: "🔒 DOWNLOAD DOCUMENTS",
-                          icon: Icons.lock_outline,
-                          color: AppColors.primaryNeon,
-                          onPressed: _downloadDocuments,
                         ),
                         const SizedBox(height: 12),
 

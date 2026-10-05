@@ -55,6 +55,7 @@ dependencies:
   local_auth: ^2.2.0
   share_plus: ^9.0.0
   crypto: ^3.0.3
+  open_filex: ^4.7.0
 
 dev_dependencies:
   flutter_test:

@@ -62,6 +62,13 @@ class SmsProtectionService {
             );
           }
           break;
+        case 'onNativeNotificationTap':
+          final payload = call.arguments?.toString();
+          if (payload != null && payload.isNotEmpty) {
+            NotificationService.onNotificationTapped.value = payload;
+            NotificationService.handlePayloadNavigation(payload);
+          }
+          break;
         default:
           debugPrint('[SmsProtectionService] Unknown method call: ${call.method}');
       }
@@ -69,11 +76,37 @@ class SmsProtectionService {
 
     _isListening = true;
 
+    // Drain any completed native background scans
+    await drainNativeBackgroundScans();
+
     // Drain any pending notifications captured by native service while detached
     await drainNativePendingQueue();
 
     // Process any offline queued scans
     await processOfflineQueue();
+  }
+
+  /// Drain any completed scans produced by native background scanner
+  static Future<void> drainNativeBackgroundScans() async {
+    try {
+      final dynamic raw = await _channel.invokeMethod('drainBackgroundScans');
+      if (raw is List && raw.isNotEmpty) {
+        debugPrint('[SmsProtectionService] Draining ${raw.length} completed native background scans...');
+        for (final item in raw) {
+          if (item is String && item.isNotEmpty) {
+            try {
+              final data = jsonDecode(item) as Map<String, dynamic>;
+              final scan = ScanModel.fromJson(data);
+              await ScanRepository.instance.recordScan(scan);
+            } catch (e) {
+              debugPrint('[SmsProtectionService] Error parsing background scan: $e');
+            }
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[SmsProtectionService] drainNativeBackgroundScans notice: $e');
+    }
   }
 
   /// Whether SMS Link Protection is enabled in settings (default: true)
@@ -126,6 +159,48 @@ class SmsProtectionService {
       return (pkg != null && pkg.isNotEmpty) ? pkg : 'Unknown';
     } catch (_) {
       return 'Unknown';
+    }
+  }
+
+  /// Check whether battery optimization is ignored for TitanShield
+  static Future<bool> isBatteryOptimizationIgnored() async {
+    try {
+      final bool? ignored = await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored');
+      return ignored ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Open battery optimization system settings
+  static Future<void> requestIgnoreBatteryOptimizations() async {
+    try {
+      await _channel.invokeMethod('requestIgnoreBatteryOptimizations');
+    } catch (_) {}
+  }
+
+  /// Get total count of pending un-scanned items across native and Dart queues
+  static Future<int> getPendingQueueCount() async {
+    int count = 0;
+    try {
+      final int? nativeCount = await _channel.invokeMethod<int>('getPendingQueueCount');
+      count += (nativeCount ?? 0);
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final dartQueue = prefs.getStringList(_prefOfflineQueueKey) ?? [];
+      count += dartQueue.length;
+    } catch (_) {}
+    return count;
+  }
+
+  /// Get native launch payload if app was opened via native threat alert
+  static Future<String?> getNativeLaunchPayload() async {
+    try {
+      final String? payload = await _channel.invokeMethod<String>('getNativeLaunchPayload');
+      return payload;
+    } catch (_) {
+      return null;
     }
   }
 

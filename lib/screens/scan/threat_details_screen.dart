@@ -7,7 +7,6 @@ import '../../services/api_service.dart';
 import '../../widgets/cyber_card.dart';
 import '../../widgets/neon_button.dart';
 import '../../widgets/risk_badge.dart';
-import '../../widgets/secure_document_exporter.dart';
 import '../complaint/report_complaint_screen.dart';
 
 /// Threat Details screen for deeply inspecting detected links
@@ -81,45 +80,6 @@ class _ThreatDetailsScreenState extends State<ThreatDetailsScreen> {
     Clipboard.setData(ClipboardData(text: widget.scan.url));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text("URL copied to clipboard")),
-    );
-  }
-
-  void _copyCompleteReport() {
-    final s = widget.scan;
-    final buffer = StringBuffer()
-      ..writeln("=== TITANSHIELD CYBERSECURITY INCIDENT REPORT ===")
-      ..writeln("Scan ID: ${s.id.isNotEmpty ? s.id : 'Auto-Interception'}")
-      ..writeln("Detected URL: ${s.url}")
-      ..writeln("Classification: ${s.prediction.toUpperCase()} (${s.riskLevel} Risk)")
-      ..writeln("Risk Score: ${s.riskScore}/100")
-      ..writeln("Confidence: ${(s.confidence * 100).toStringAsFixed(1)}%")
-      ..writeln("Source: ${s.sourceDisplayLabel}")
-      ..writeln("Sender: ${s.sender ?? 'N/A'}")
-      ..writeln("Detected Time: ${s.timestamp}")
-      ..writeln("Indicators: ${s.indicators.isEmpty ? 'None' : s.indicators.join(', ')}")
-      ..writeln("\n--- 30 FORENSIC SECURITY SIGNALS ---");
-
-    if (s.featureDict.isEmpty) {
-      buffer.writeln("Forensic feature data unavailable for this record.");
-    } else {
-      for (final entry in s.featureDict.entries) {
-        buffer.writeln("${entry.key}: ${ScanModel.getFeatureMeaning(entry.value)}");
-      }
-    }
-
-    Clipboard.setData(ClipboardData(text: buffer.toString()));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Complete Technical Forensic Report copied to clipboard."),
-        backgroundColor: AppColors.safeGreen,
-      ),
-    );
-  }
-
-  void _downloadDocuments() {
-    SecureDocumentExporter.exportReport(
-      context: context,
-      scan: widget.scan,
     );
   }
 
@@ -501,29 +461,16 @@ class _ThreatDetailsScreenState extends State<ThreatDetailsScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => ReportComplaintScreen(initialUrl: scan.url),
+                        builder: (_) => ReportComplaintScreen(
+                          initialUrl: scan.url,
+                          initialScan: scan,
+                        ),
                       ),
                     );
                   },
                 ),
                 const SizedBox(height: 12),
               ],
-
-              NeonButton(
-                text: "COPY COMPLETE REPORT",
-                icon: Icons.copy,
-                isOutlined: true,
-                onPressed: _copyCompleteReport,
-              ),
-              const SizedBox(height: 12),
-
-              NeonButton(
-                text: "🔒 DOWNLOAD DOCUMENTS",
-                icon: Icons.lock_outline,
-                color: AppColors.primaryNeon,
-                onPressed: _downloadDocuments,
-              ),
-              const SizedBox(height: 12),
 
               NeonButton(
                 text: "Back to Dashboard",

@@ -86,13 +86,17 @@ class NeonButton extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: contentColor),
           const SizedBox(width: 8),
-          Text(
-            text,
-            style: TextStyle(
-              color: contentColor,
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-              letterSpacing: 0.5,
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: contentColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+                letterSpacing: 0.5,
+              ),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
             ),
           ),
         ],

@@ -79,6 +79,11 @@ Future<void> _deferredBackgroundInitialization() async {
         launchDetails.notificationResponse?.payload != null) {
       final payload = launchDetails.notificationResponse!.payload!;
       _navigateFromPayload(payload);
+    } else {
+      final nativePayload = await SmsProtectionService.getNativeLaunchPayload();
+      if (nativePayload != null && nativePayload.isNotEmpty) {
+        _navigateFromPayload(nativePayload);
+      }
     }
   } catch (_) {}
 }

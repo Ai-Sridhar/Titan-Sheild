@@ -23,7 +23,7 @@ class NotificationService {
   static Future<void> init({GlobalKey<NavigatorState>? navKey}) async {
     navigatorKey = navKey;
 
-    const androidSettings = AndroidInitializationSettings('@drawable/ic_titanshield_notification');
+    const androidSettings = AndroidInitializationSettings('ic_titanshield_notification');
     const initSettings = InitializationSettings(android: androidSettings);
 
     await notifications.initialize(
@@ -124,7 +124,7 @@ class NotificationService {
       channelDescription: channelDescription,
       importance: Importance.max,
       priority: Priority.high,
-      icon: '@drawable/ic_titanshield_notification',
+      icon: 'ic_titanshield_notification',
       color: const Color(0xFFEF4444),
       styleInformation: bigTextStyle,
       playSound: true,
@@ -166,7 +166,7 @@ class NotificationService {
       channelDescription: channelDescription,
       importance: Importance.max,
       priority: Priority.high,
-      icon: '@drawable/ic_titanshield_notification',
+      icon: 'ic_titanshield_notification',
       color: Color(0xFFEF4444),
       playSound: true,
       enableVibration: true,

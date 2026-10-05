@@ -49,7 +49,10 @@ dependencies {
     // Firebase BOM
     implementation(platform("com.google.firebase:firebase-bom:34.9.0"))
 
-    // Firebase Analytics
+    // Firebase Analytics & Auth for background detection
     implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-auth")
 
+    // AndroidX WorkManager for background retry
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
 }
